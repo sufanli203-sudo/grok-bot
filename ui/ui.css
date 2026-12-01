@@ -63,13 +63,14 @@
    Lit from above, a slow light inside, a short soft shadow (it sits on white, not on a dark sky). */
 
 .bhq-surface {
-  --base: #232327; --glow: #6E6E78; --hi: #F2F2F7; --mid: #B4B4BA; --dim: #8E8E96; --g1: .2; --g2: .09;
+  --base: rgba(31, 28, 24, .90); --glow: #8C7A64; --hi: #F6F1E8; --mid: #B9B0A4; --dim: #8E867B; --g1: .18; --g2: .08;
   position: relative; overflow: hidden; isolation: isolate;
   color: var(--hi);
-  background: linear-gradient(180deg, rgba(255, 255, 255, .07), transparent 45%, rgba(0, 0, 0, .14)), var(--base);
+  background: linear-gradient(180deg, rgba(255, 246, 232, .08), transparent 46%, rgba(12, 9, 6, .18)), var(--base);
+  -webkit-backdrop-filter: blur(20px) saturate(140%); backdrop-filter: blur(20px) saturate(140%);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, .22), inset 0 0 0 1px rgba(255, 255, 255, .05),
-    0 5px 16px rgba(18, 22, 34, .13), 0 1px 2px rgba(18, 22, 34, .16);
+    inset 0 1px 0 rgba(255, 245, 230, .19), inset 0 0 0 1px rgba(255, 242, 224, .065),
+    0 8px 24px rgba(24, 18, 12, .19), 0 1px 3px rgba(24, 18, 12, .20);
   transition: background-color .8s ease;
   animation: bhq-in .7s var(--bhq-spring) backwards;
 }
@@ -655,14 +656,14 @@ html.bhq-phone body { overscroll-behavior: none; -webkit-tap-highlight-color: tr
   flex: none; width: auto; height: 44px; min-height: 44px; padding: 0 14px 0 7px; gap: 9px; border-radius: 22px; white-space: nowrap;
 }
 .bhq-phone .bhq-floor:not([aria-current="true"]) {
-  background: linear-gradient(180deg, rgba(255, 255, 255, .07), transparent 45%, rgba(0, 0, 0, .14)), #232327;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), inset 0 0 0 1px rgba(255, 255, 255, .05), 0 5px 16px rgba(18, 22, 34, .13), 0 1px 2px rgba(18, 22, 34, .16);
+  background: linear-gradient(180deg, rgba(255, 246, 232, .07), transparent 45%, rgba(0, 0, 0, .14)), #1F1C18;
+  box-shadow: inset 0 1px 0 rgba(255, 245, 230, .20), inset 0 0 0 1px rgba(255, 242, 224, .06), 0 6px 18px rgba(24, 18, 12, .18), 0 1px 2px rgba(24, 18, 12, .20);
 }
 .bhq-phone .bhq-ftext { flex: none; }
 .bhq-phone .bhq-fname { max-width: 150px; }
 .bhq-phone .bhq-floor[aria-current="true"] {
-  background: linear-gradient(180deg, rgba(255, 255, 255, .17), rgba(255, 255, 255, .08)), #2E2E35;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .32), inset 0 0 0 1px rgba(255, 255, 255, .16), 0 5px 16px rgba(18, 22, 34, .2);
+  background: linear-gradient(180deg, rgba(255, 246, 232, .17), rgba(255, 246, 232, .08)), #2D2822;
+  box-shadow: inset 0 1px 0 rgba(255, 245, 230, .30), inset 0 0 0 1px rgba(255, 242, 224, .16), 0 6px 18px rgba(24, 18, 12, .24);
 }
 .bhq-phone .bhq-floor[data-alert]::after {
   content: ""; position: absolute; top: 5px; right: 6px; width: 9px; height: 9px; border-radius: 50%;

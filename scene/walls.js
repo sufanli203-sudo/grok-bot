@@ -148,17 +148,20 @@ export class WallDisplays {
     }
   }
 
-  // ---------------- wall screen: dark UI, green bars ----------------
+  // ---------------- wall screen: warm obsidian architectural monitor ----------------
 
   drawScreen(d) {
     const { g, tex, S, W, H } = this.screen;
     g.setTransform(S, 0, 0, S, 0, 0);
     const bg = g.createLinearGradient(0, 0, 0, H);
-    bg.addColorStop(0, '#14171C'); bg.addColorStop(1, '#0B0D10');
+    bg.addColorStop(0, '#1B1916'); bg.addColorStop(1, '#100F0D');
     g.fillStyle = bg; g.fillRect(0, 0, W, H);
-    const glow = g.createRadialGradient(W * 0.2, 0, 0, W * 0.2, 0, W * 0.7);
-    glow.addColorStop(0, 'rgba(52,199,89,0.10)'); glow.addColorStop(1, 'rgba(52,199,89,0)');
+    const glow = g.createRadialGradient(W * 0.22, 0, 0, W * 0.22, 0, W * 0.72);
+    glow.addColorStop(0, 'rgba(196,158,98,0.11)'); glow.addColorStop(1, 'rgba(196,158,98,0)');
     g.fillStyle = glow; g.fillRect(0, 0, W, H);
+    // Subtle brass architectural top accent rule
+    g.fillStyle = 'rgba(198,162,102,0.45)';
+    g.fillRect(44, 18, W - 88, 2);
 
     const bots = d.bots;
     const working = bots.filter((b) => (b.effective_status || b.status) === 'working').length;
@@ -169,15 +172,15 @@ export class WallDisplays {
     for (const b of bots) for (let i = 0; i < 24; i++) hourly[i] += Number(b.today?.hourly?.[i]) || 0;
 
     g.textBaseline = 'alphabetic';
-    g.fillStyle = '#8E8E93'; g.font = `500 32px ${FONT}`;
+    g.fillStyle = '#A39A8E'; g.font = `500 30px ${FONT}`;
     let nx;
-    if (this.accent) nx = this.accentDot(g, '今日', 44, 62, 51, 20);
-    else { g.fillText('今日 · ', 44, 62); nx = 44 + g.measureText('今日 · ').width; }
-    g.fillStyle = '#F5F5F7'; g.font = `650 40px ${FONT}`;
-    g.fillText(ellipsize(g, d.floorName || '', 744 - nx), nx, 62);
+    if (this.accent) nx = this.accentDot(g, '今日', 44, 66, 55, 20);
+    else { g.fillText('今日 · ', 44, 66); nx = 44 + g.measureText('今日 · ').width; }
+    g.fillStyle = '#F6F1E8'; g.font = `650 38px ${FONT}`;
+    g.fillText(ellipsize(g, d.floorName || '', 744 - nx), nx, 66);
     // live dot
-    g.fillStyle = '#34C759'; g.beginPath(); g.arc(W - 52, 50, 7, 0, 7); g.fill();
-    g.fillStyle = 'rgba(52,199,89,0.25)'; g.beginPath(); g.arc(W - 52, 50, 14, 0, 7); g.fill();
+    g.fillStyle = '#48C774'; g.beginPath(); g.arc(W - 52, 54, 7, 0, 7); g.fill();
+    g.fillStyle = 'rgba(72,199,116,0.22)'; g.beginPath(); g.arc(W - 52, 54, 14, 0, 7); g.fill();
 
     const tiles = [
       [`${working} / ${bots.length}`, '工作中'],
@@ -188,31 +191,39 @@ export class WallDisplays {
     const tw = 205, gap = 14, x0 = 44, y0 = 100;
     tiles.forEach(([val, label], i) => {
       const x = x0 + i * (tw + gap);
-      g.fillStyle = 'rgba(255,255,255,0.065)'; roundRect(g, x, y0, tw, 108, 18); g.fill();
-      g.fillStyle = i === 0 ? '#34C759' : '#F5F5F7'; g.font = `700 42px ${FONT}`;
+      g.fillStyle = 'rgba(255,248,236,0.055)'; roundRect(g, x, y0, tw, 108, 16); g.fill();
+      g.strokeStyle = 'rgba(255,244,226,0.08)'; g.lineWidth = 1;
+      roundRect(g, x, y0, tw, 108, 16); g.stroke();
+      g.fillStyle = i === 0 ? '#57D17E' : '#F6F1E8'; g.font = `700 42px ${FONT}`;
       g.fillText(val, x + 20, y0 + 55);
-      g.fillStyle = '#8E8E93'; g.font = `500 17px ${FONT}`;
+      g.fillStyle = '#9E968B'; g.font = `500 17px ${FONT}`;
       g.fillText(label, x + 20, y0 + 86);
     });
 
-    // 24-bar hourly chart, current hour highlighted
+    // 24-bar hourly chart with subtle horizontal hairline grid
     const cx = 44, cw = W - 88, cy = 250, ch = 220;
-    g.fillStyle = '#8E8E93'; g.font = `500 17px ${FONT}`;
+    g.fillStyle = '#9E968B'; g.font = `500 17px ${FONT}`;
     g.fillText('按小时的事件', cx, cy - 4);
+    g.strokeStyle = 'rgba(255,244,226,0.06)';
+    g.lineWidth = 1;
+    for (let r = 1; r <= 3; r++) {
+      const gy = cy + (ch / 4) * r;
+      g.beginPath(); g.moveTo(cx, gy); g.lineTo(cx + cw, gy); g.stroke();
+    }
     const max = Math.max(1, ...hourly);
-    const slot = cw / 24, bw = slot * 0.62;
+    const slot = cw / 24, bw = slot * 0.60;
     for (let i = 0; i < 24; i++) {
       const x = cx + i * slot + (slot - bw) / 2;
       const hgt = hourly[i] > 0 ? Math.max(8, (hourly[i] / max) * (ch - 20)) : 6;
       const y = cy + ch - hgt;
       const now = i === d.hour;
       g.save();
-      if (now) { g.shadowColor = 'rgba(52,199,89,0.85)'; g.shadowBlur = 18; }
-      g.fillStyle = now ? '#34C759' : i > d.hour ? 'rgba(255,255,255,0.08)' : hourly[i] > 0 ? 'rgba(52,199,89,0.55)' : 'rgba(255,255,255,0.10)';
+      if (now) { g.shadowColor = 'rgba(87,209,126,0.72)'; g.shadowBlur = 14; }
+      g.fillStyle = now ? '#57D17E' : i > d.hour ? 'rgba(255,248,236,0.07)' : hourly[i] > 0 ? 'rgba(198,162,102,0.68)' : 'rgba(255,248,236,0.09)';
       roundRect(g, x, y, bw, hgt, Math.min(5, bw / 2)); g.fill();
       g.restore();
     }
-    g.fillStyle = '#6E6E73'; g.font = `500 15px ${FONT}`;
+    g.fillStyle = '#7E776E'; g.font = `500 15px ${FONT}`;
     g.textAlign = 'center';
     for (const h of [0, 6, 12, 18]) g.fillText(String(h).padStart(2, '0'), cx + h * slot + slot / 2, cy + ch + 26);
     g.fillText('24', cx + 23 * slot + slot / 2 + 4, cy + ch + 26);
@@ -220,31 +231,31 @@ export class WallDisplays {
     tex.needsUpdate = true;
   }
 
-  // ---------------- task board: light, white cards ----------------
+  // ---------------- task board: warm archival paper & walnut-brass magnetic board ----------------
 
   drawBoard(d) {
     const { g, tex, S, W, H } = this.board;
     g.setTransform(S, 0, 0, S, 0, 0);
-    g.fillStyle = '#F1F0EC'; g.fillRect(0, 0, W, H);
-    g.fillStyle = '#FAF9F6'; g.fillRect(0, 0, W, 68);
-    g.fillStyle = '#E3E0D9'; g.fillRect(0, 68, W, 2);
+    g.fillStyle = '#EAE2D4'; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#F5EFE4'; g.fillRect(0, 0, W, 68);
+    g.fillStyle = '#C9B79B'; g.fillRect(0, 68, W, 2);
 
-    g.fillStyle = '#1D1D1F'; g.font = `700 34px ${FONT}`;
+    g.fillStyle = '#221E1A'; g.font = `700 34px ${FONT}`;
     let nx;
     if (this.accent) nx = this.accentDot(g, '任务', 36, 49, 37, 20);
     else { g.fillText('任务', 36, 49); nx = 36 + g.measureText('任务 ').width; }
-    g.fillStyle = '#6E6E73'; g.font = `600 26px ${FONT}`;
+    g.fillStyle = '#6B6258'; g.font = `600 26px ${FONT}`;
     g.fillText(`${this.accent ? '' : '· '}${ellipsize(g, d.floorName || '', 420)}`, nx, 49);
 
     const sorted = [...d.bots].sort((a, b) => (RANK[a.effective_status || a.status] ?? 3) - (RANK[b.effective_status || b.status] ?? 3) || String(a.name).localeCompare(String(b.name)));
     const shown = sorted.slice(0, 8), extra = sorted.length - shown.length;
     if (extra > 0) {
-      g.textAlign = 'right'; g.fillStyle = '#515154'; g.font = `700 28px ${FONT}`;
+      g.textAlign = 'right'; g.fillStyle = '#575047'; g.font = `700 28px ${FONT}`;
       g.fillText(`+${extra}`, W - 36, 49);
       g.textAlign = 'left';
     }
     if (!shown.length) {
-      g.fillStyle = '#8E8E93'; g.font = `600 28px ${FONT}`;
+      g.fillStyle = '#8A8176'; g.font = `600 28px ${FONT}`;
       g.fillText('这层还没有人', 36, 160);
     }
 
@@ -254,18 +265,20 @@ export class WallDisplays {
       const x = pad + (i % cols) * (cw + gap), y = top + Math.floor(i / cols) * (chh + gap);
       const st = b.effective_status || b.status;
       g.save();
-      g.shadowColor = 'rgba(40,36,30,0.18)'; g.shadowBlur = 14; g.shadowOffsetY = 3;
-      g.fillStyle = '#FFFFFF'; roundRect(g, x, y, cw, chh, 14); g.fill();
+      g.shadowColor = 'rgba(38,30,22,0.16)'; g.shadowBlur = 14; g.shadowOffsetY = 4;
+      g.fillStyle = '#FAF6EE'; roundRect(g, x, y, cw, chh, 12); g.fill();
       g.restore();
+      g.strokeStyle = 'rgba(120,104,84,0.16)'; g.lineWidth = 1;
+      roundRect(g, x, y, cw, chh, 12); g.stroke();
       g.fillStyle = b.color || '#A1A1A6';
-      roundRect(g, x + 10, y + 12, 9, chh - 24, 4.5); g.fill();
+      roundRect(g, x + 10, y + 12, 8, chh - 24, 4); g.fill();
       g.fillStyle = STATUS[st] || STATUS.idle;
-      g.beginPath(); g.arc(x + cw - 22, y + 26, 8, 0, 7); g.fill();
-      g.fillStyle = '#1D1D1F'; g.font = `700 25px ${FONT}`;
-      g.fillText(ellipsize(g, b.name || '', cw - 76), x + 32, y + 36);
-      g.fillStyle = '#3A3A3C'; g.font = `600 21px ${FONT}`;
-      const lines = wrapText(g, taskTitle(b) || '—', cw - 52, 3);
-      lines.forEach((ln, k) => g.fillText(ln, x + 32, y + 72 + k * 28));
+      g.beginPath(); g.arc(x + cw - 22, y + 26, 7.5, 0, 7); g.fill();
+      g.fillStyle = '#221E1A'; g.font = `700 25px ${FONT}`;
+      g.fillText(ellipsize(g, b.name || '', cw - 76), x + 30, y + 36);
+      g.fillStyle = '#4B453E'; g.font = `600 21px ${FONT}`;
+      const lines = wrapText(g, taskTitle(b) || '待命', cw - 50, 3);
+      lines.forEach((ln, k) => g.fillText(ln, x + 30, y + 72 + k * 28));
     });
     tex.needsUpdate = true;
   }

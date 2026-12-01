@@ -60,10 +60,10 @@
   --alert-ink: color-mix(in srgb, #FFC266 var(--n), #9A5B00);
   --alert-strong: color-mix(in srgb, #FFD590 var(--n), #7A4600);
 
-  /* page + scene backdrop */
-  --bg-0: color-mix(in srgb, #1B2240 var(--n), #FFFFFF);
-  --bg-1: color-mix(in srgb, #10162B var(--n), #F3F4F6);
-  --bg-2: color-mix(in srgb, #080B18 var(--n), #E7E9ED);
+  /* page + scene backdrop: warm architectural gallery paper */
+  --bg-0: color-mix(in srgb, #222631 var(--n), #EAE4DA);
+  --bg-1: color-mix(in srgb, #161922 var(--n), #D8D1C6);
+  --bg-2: color-mix(in srgb, #0C0E14 var(--n), #BCB4A7);
 
   /* layout */
   --gutter: 24px;

@@ -1,36 +1,35 @@
-// The studio look: a clean white product-shot backdrop and a soft, dark, premium aura around and under the building.
-//
-// How it is made (no sprites, no CSS glow, nothing drawn by hand):
-//  1. The building is drawn once more as a flat white silhouette into a small target (every material replaced, so
-//     glass counts as solid). That silhouette is the real shape of whatever is on screen right now: floors, the
-//     elevator, the floors sliding away during a switch.
-//  2. The silhouette is blurred at three scales (a tight contact shadow, a soft penumbra, a wide ambient fall-off),
-//     each pushed a little downwards because the light comes from above, like a lit object on a paper sweep.
-//  3. One final pass puts the building over the backdrop: a quiet radial fall-off from white to cool grey, the three
-//     shadow layers multiplied in (not added), and dithering, so the long gradients never band.
-// The aura only exists outside the silhouette, so clear glass keeps showing the white backdrop through it.
+// Architectural gallery studio backdrop + grounded 3-layer silhouette shadow + subtle filmic grade & vignette.
+// Replaces the sterile white product-shot sweep with a tactile warm gallery paper / dusk charcoal backdrop
+// that shifts gracefully with daylight while grounding the cutaway building like an architectural photography plate.
 import * as THREE from 'three';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 
-// All distances are CSS px at a 1080 px tall frame; they scale with the frame height and with the camera zoom
-// (the aura belongs to the building, so it grows and shrinks with it).
 export const STUDIO = {
-  centre: [0.5, 0.45],                                    // where the light pools (fraction of the frame, y down)
-  radii: [0.82, 0.78],                                    // ellipse the fall-off reaches its edge colour at
-  stops: [[0, '#FFFFFF'], [0.5, '#F8F8FA'], [1, '#E6E7EB']],
-  shadow: '#0B0C11',                                      // cool near-black, never pure black
-  layers: [                                               // sigma (px), push down (px), strength at the silhouette edge
-    { sigma: 4, down: 2, w: 0.40 },                       // contact: a thin dark seam that grounds the edge
-    { sigma: 30, down: 22, w: 0.40 },                     // penumbra: the body of the aura
-    { sigma: 120, down: 70, w: 0.34 },                    // ambient: the long, quiet tail
+  centre: [0.5, 0.44],
+  radii: [0.88, 0.84],
+  // Day: warm architectural linen-stone gallery sweep (never chalky white)
+  stops: [[0, '#EAE4DA'], [0.52, '#D8D1C6'], [1, '#BCB4A7']],
+  // Golden hour: champagne-sand gallery warmth
+  goldenStops: [[0, '#E5D5C3'], [0.52, '#CBB8A5'], [1, '#A39182']],
+  // Night: deep charcoal-slate architectural diorama sweep
+  nightStops: [[0, '#222631'], [0.52, '#161922'], [1, '#0C0E14']],
+  shadow: '#110E0B',
+  layers: [
+    { sigma: 4.5, down: 2.5, w: 0.46 },
+    { sigma: 32, down: 24, w: 0.42 },
+    { sigma: 125, down: 72, w: 0.36 },
   ],
 };
 
-const srgb = (c) => { const k = new THREE.Color(); k.setStyle(c, THREE.LinearSRGBColorSpace); return new THREE.Vector3(k.r, k.g, k.b); };   // raw sRGB numbers, no decoding
+const srgb = (c) => {
+  const k = new THREE.Color();
+  k.setStyle(c, THREE.LinearSRGBColorSpace);
+  return new THREE.Vector3(k.r, k.g, k.b);
+};
 
-// The same backdrop as CSS, for the moment before the first frame and for the page behind the canvas.
 export function studioCss() {
-  const [cx, cy] = STUDIO.centre, [rx, ry] = STUDIO.radii;
+  const [cx, cy] = STUDIO.centre;
+  const [rx, ry] = STUDIO.radii;
   const st = STUDIO.stops.map(([t, c]) => `${c} ${(t * 100).toFixed(1)}%`).join(', ');
   return `radial-gradient(ellipse ${rx * 100}% ${ry * 100}% at ${cx * 100}% ${cy * 100}%, ${st})`;
 }
@@ -63,29 +62,62 @@ const COMPOSE_FS = /* glsl */`
   uniform vec3 stop0, stop1, stop2, shadowC;
   uniform vec2 centre, radii, push[3];
   uniform vec3 layerW;
-  uniform float stopMid;
+  uniform float stopMid, uNight, uGolden;
   varying vec2 vUv;
 
-  float hash( vec2 p ) { vec3 q = fract( vec3( p.xyx ) * 0.1031 ); q += dot( q, q.yzx + 33.33 ); return fract( ( q.x + q.y ) * q.z ); }
+  float hash( vec2 p ) {
+    vec3 q = fract( vec3( p.xyx ) * 0.1031 );
+    q += dot( q, q.yzx + 33.33 );
+    return fract( ( q.x + q.y ) * q.z );
+  }
+
+  // Editorial architectural film grade: subtle S-curve, warm highlights / cool-slate shadows, gentle micro-contrast
+  vec3 filmGrade( vec3 col ) {
+    float luma = dot( col, vec3( 0.2126, 0.7152, 0.0722 ) );
+    // Filmic contrast curve (gentle toe lift + rich midtone depth)
+    vec3 curved = mix( col, smoothstep( -0.02, 1.02, col ), 0.14 );
+    // Warm sunlight highlights, subtle cool-neutral architectural shadows
+    vec3 shTint = mix( vec3( 0.96, 0.98, 1.02 ), vec3( 0.92, 0.95, 1.05 ), uNight );
+    vec3 hiTint = mix( vec3( 1.03, 1.01, 0.97 ), vec3( 1.07, 1.00, 0.91 ), uGolden );
+    vec3 split = mix( shTint, hiTint, smoothstep( 0.15, 0.78, luma ) );
+    vec3 outC = curved * split;
+    // Slight natural saturation polish (restrained, never candy)
+    float l2 = dot( outC, vec3( 0.2126, 0.7152, 0.0722 ) );
+    outC = mix( vec3( l2 ), outC, 1.05 );
+    return clamp( outC, 0.0, 1.0 );
+  }
 
   void main() {
     vec4 c = texture2D( tDiffuse, vUv );
 
-    // backdrop: pool of light in the middle, cool grey toward the corners (piecewise linear = the CSS gradient)
+    // Architectural studio gallery backdrop
     float d = length( ( vUv - vec2( centre.x, 1.0 - centre.y ) ) / radii );
-    vec3 bg = d < stopMid ? mix( stop0, stop1, d / stopMid ) : mix( stop1, stop2, clamp( ( d - stopMid ) / ( 1.0 - stopMid ), 0.0, 1.0 ) );
+    vec3 bg = d < stopMid
+      ? mix( stop0, stop1, d / stopMid )
+      : mix( stop1, stop2, clamp( ( d - stopMid ) / ( 1.0 - stopMid ), 0.0, 1.0 ) );
 
-    // aura: each layer is the blurred silhouette, sampled a little above so it falls below; 2x makes a straight edge = 1
+    // Grounded 3-scale silhouette shadow aura
     float a0 = min( 1.0, 2.0 * texture2D( tL0, vUv + push[0] ).r ) * layerW.x;
     float a1 = min( 1.0, 2.0 * texture2D( tL1, vUv + push[1] ).r ) * layerW.y;
     float a2 = min( 1.0, 2.0 * texture2D( tL2, vUv + push[2] ).r ) * layerW.z;
     float dens = 1.0 - ( 1.0 - a0 ) * ( 1.0 - a1 ) * ( 1.0 - a2 );
-    dens *= 1.0 - smoothstep( 0.5, 0.9, texture2D( tHold, vUv ).r );    // nothing inside the silhouette: clear glass stays clear
-    bg = mix( bg, shadowC, dens );
+    dens *= 1.0 - smoothstep( 0.5, 0.9, texture2D( tHold, vUv ).r );
+    bg = mix( bg, shadowC, dens * mix( 1.0, 0.85, uNight ) );
 
-    vec3 rgb = c.rgb + bg * ( 1.0 - c.a );                              // c is premultiplied
-    float n = hash( gl_FragCoord.xy ) + hash( gl_FragCoord.xy + 17.31 ) - 1.0;   // triangular dither, +-1 level
-    gl_FragColor = vec4( rgb + n / 255.0, 1.0 );
+    // Apply editorial film grade smoothly to opaque building pixels without dividing by small translucent alpha
+    vec3 graded = filmGrade( clamp( c.rgb, 0.0, 1.0 ) );
+    vec3 fg = mix( c.rgb, graded, smoothstep( 0.25, 0.92, c.a ) );
+    vec3 rgb = fg + bg * ( 1.0 - c.a );
+
+    // Delicate photographic lens vignette
+    vec2 vp = ( vUv - 0.5 ) * vec2( 1.15, 1.0 );
+    float vig = smoothstep( 0.42, 1.18, length( vp ) );
+    rgb *= 1.0 - vig * mix( 0.11, 0.20, uNight );
+
+    // Subtle film micro-grain + triangular dither so gradients never band
+    float n = hash( gl_FragCoord.xy ) + hash( gl_FragCoord.xy + 17.31 ) - 1.0;
+    rgb += n * ( 1.4 / 255.0 );
+    gl_FragColor = vec4( clamp( rgb, 0.0, 1.0 ), 1.0 );
   }`;
 
 function target(w, h) {
@@ -103,15 +135,22 @@ export class StudioPass extends Pass {
     this.maskMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, side: THREE.DoubleSide, depthTest: false, depthWrite: false, fog: false });
     this.blurMat = new THREE.ShaderMaterial({ uniforms: { tMap: { value: null }, texel: { value: new THREE.Vector2() }, sigma: { value: 0 } }, vertexShader: QUAD_VS, fragmentShader: BLUR_FS, depthTest: false, depthWrite: false });
     const [L0, L1, L2] = STUDIO.layers;
+    this.dayStops = STUDIO.stops.map(([, c]) => srgb(c));
+    this.goldenStops = STUDIO.goldenStops.map(([, c]) => srgb(c));
+    this.nightStops = STUDIO.nightStops.map(([, c]) => srgb(c));
+    this.tmpV = new THREE.Vector3();
+
     this.composeMat = new THREE.ShaderMaterial({
       uniforms: {
         tDiffuse: { value: null }, tHold: { value: null }, tL0: { value: null }, tL1: { value: null }, tL2: { value: null },
-        stop0: { value: srgb(STUDIO.stops[0][1]) }, stop1: { value: srgb(STUDIO.stops[1][1]) }, stop2: { value: srgb(STUDIO.stops[2][1]) },
+        stop0: { value: this.dayStops[0].clone() }, stop1: { value: this.dayStops[1].clone() }, stop2: { value: this.dayStops[2].clone() },
         stopMid: { value: STUDIO.stops[1][0] },
         shadowC: { value: srgb(STUDIO.shadow) },
         centre: { value: new THREE.Vector2(...STUDIO.centre) }, radii: { value: new THREE.Vector2(...STUDIO.radii) },
         push: { value: [new THREE.Vector2(), new THREE.Vector2(), new THREE.Vector2()] },
         layerW: { value: new THREE.Vector3(L0.w, L1.w, L2.w) },
+        uNight: { value: 0 },
+        uGolden: { value: 0 },
       },
       vertexShader: QUAD_VS, fragmentShader: COMPOSE_FS, depthTest: false, depthWrite: false,
     });
@@ -121,8 +160,17 @@ export class StudioPass extends Pass {
     this.setSize(1, 1);
   }
 
-  // w, h = drawing-buffer pixels. Targets: silhouette + contact pair at 1/4, penumbra pair at 1/8, ambient at 1/32
-  // (with a 1/16 step on the way down so every halving is an exact 2x2 average).
+  setMood(night = 0, golden = 0) {
+    const u = this.composeMat.uniforms;
+    u.uNight.value = night;
+    u.uGolden.value = golden;
+    const keys = ['stop0', 'stop1', 'stop2'];
+    for (let i = 0; i < 3; i++) {
+      this.tmpV.copy(this.dayStops[i]).lerp(this.goldenStops[i], golden);
+      u[keys[i]].value.copy(this.tmpV).lerp(this.nightStops[i], night);
+    }
+  }
+
   setSize(w, h) {
     this.size.set(w, h);
     const t = this.t;
@@ -141,7 +189,6 @@ export class StudioPass extends Pass {
     this.fsQuad.render(renderer);
   }
 
-  // The building as a flat silhouette, then three blurred copies of it.
   buildAura(renderer, unit) {
     const prev = { target: renderer.getRenderTarget(), auto: renderer.autoClear, color: renderer.getClearColor(new THREE.Color()), alpha: renderer.getClearAlpha(), shadow: renderer.shadowMap.enabled };
     const t = this.t;
@@ -155,15 +202,15 @@ export class StudioPass extends Pass {
     this.scene.overrideMaterial = prevOverride;
     renderer.autoClear = false;
 
-    const sig = STUDIO.layers.map((l, i) => Math.min(13, (l.sigma * unit) / [4, 8, 32][i]));   // in texels of that layer's target
-    this.blur(renderer, t.mask, t.cB, 1, 0, sig[0]);              // contact
+    const sig = STUDIO.layers.map((l, i) => Math.min(13, (l.sigma * unit) / [4, 8, 32][i]));
+    this.blur(renderer, t.mask, t.cB, 1, 0, sig[0]);
     this.blur(renderer, t.cB, t.cA, 0, 1, sig[0]);
-    this.blur(renderer, t.mask, t.mB, 0, 0, 0);                   // 1/8, 1/16, 1/32 copies (bilinear = 2x2 average)
+    this.blur(renderer, t.mask, t.mB, 0, 0, 0);
     this.blur(renderer, t.mB, t.hA, 0, 0, 0);
     this.blur(renderer, t.hA, t.wA, 0, 0, 0);
-    this.blur(renderer, t.wA, t.wB, 1, 0, sig[2]);                // ambient
+    this.blur(renderer, t.wA, t.wB, 1, 0, sig[2]);
     this.blur(renderer, t.wB, t.wA, 0, 1, sig[2]);
-    this.blur(renderer, t.mB, t.mA, 1, 0, sig[1]);                // penumbra
+    this.blur(renderer, t.mB, t.mA, 1, 0, sig[1]);
     this.blur(renderer, t.mA, t.mB, 0, 1, sig[1]);
 
     renderer.setRenderTarget(prev.target);
@@ -174,14 +221,12 @@ export class StudioPass extends Pass {
 
   render(renderer, writeBuffer, readBuffer) {
     const u = this.composeMat.uniforms, H = this.size.y;
-    // CSS-px-at-1080p -> drawing-buffer px. The aura follows the zoom (it belongs to the building), but only part of the
-    // way and a little lighter, so a close-up is not swallowed by the shadow of the walls just outside the frame.
     const zoom = Math.max(0.3, this.camera.zoom || 1), unit = (H / 1080) * Math.pow(zoom, 0.55);
     const soften = 1 / (1 + 0.35 * Math.max(0, zoom - 1));
     this.buildAura(renderer, unit);
     const t = this.t;
     u.tDiffuse.value = readBuffer.texture;
-    u.tHold.value = u.tL0.value = t.cA.texture;                            // the silhouette, lightly blurred: where the building really is
+    u.tHold.value = u.tL0.value = t.cA.texture;
     u.tL1.value = t.mB.texture;
     u.tL2.value = t.wA.texture;
     STUDIO.layers.forEach((l, i) => u.push.value[i].set(0, (l.down * unit) / H));
