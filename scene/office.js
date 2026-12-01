@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { buildFloorStyles } from './floorstyle.js';
 import { installWorkstations } from './workstations.js';
+import { installSetDress } from './setdress.js';
 
 export const DESK_COUNT = 20;
 export const LOUNGE_COUNT = 6;
@@ -67,6 +68,11 @@ function finish(templates, spots, nightMaps, source) {
     installWorkstations(templates.floor_open, spots);
   } catch (err) {
     console.warn('[office] workstations skipped:', err.message);
+  }
+  try {
+    installSetDress(templates.floor_open);
+  } catch (err) {
+    console.warn('[office] set dress skipped:', err.message);
   }
   return { templates, spots, nightMaps, source, style };
 }
