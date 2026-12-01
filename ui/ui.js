@@ -1738,7 +1738,7 @@ function renderRoutines(state) {
       setAvatar(av, bot, null);
       const next = h('span', { class: 'bhq-rnext bhq-num' });
       const noteText = h('span');
-      const btn = h('button', { class: 'bhq-roff', type: 'button', text: '关闭', title: '复制「pause routine  + r.routine + '"」并打开对话' });
+      const btn = h('button', { class: 'bhq-roff', type: 'button', text: '关闭', title: '复制「pause routine ' + r.routine + '」并打开对话' });
       const li = h('li', { class: 'bhq-rrow' + (d.copied.has(key) ? ' is-copied' : '') },
         av.root,
         h('div', { class: 'bhq-rmain' },
