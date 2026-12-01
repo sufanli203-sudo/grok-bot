@@ -9,6 +9,7 @@
 // over it (the bake is one flat colour around there) and bring their own soft shadows, drawn the way the bake falls: a
 // blurred sweep of each footprint along the sun offset, plus a tight contact shadow.
 import * as THREE from 'three';
+import { layoutForFloor } from '../data/office-plan.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 // Wool-and-ceramic colours (sRGB): sage, eucalyptus, slate, lilac, mauve, clay, ochre.
@@ -42,7 +43,7 @@ export function floorStyles(floors) {
     let k = hash(f.id) % ACCENTS.length;
     if (floors.length <= ACCENTS.length) while (used.has(k)) k = (k + 1) % ACCENTS.length;
     used.add(k);
-    out.set(f.id, { accent: ACCENTS[k], layout: LAYOUTS[i % LAYOUTS.length] });
+    out.set(f.id, { accent: ACCENTS[k], layout: layoutForFloor(f) || LAYOUTS[i % LAYOUTS.length] });
   });
   return out;
 }

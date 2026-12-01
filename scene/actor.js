@@ -79,6 +79,16 @@ export class Actor {
     this.tag.visible = false;
     this.pivot.add(this.tag);
 
+    this.chatEl = document.createElement('div');
+    this.chatEl.className = 'hq-chat';
+    this.chatEl.textContent = '•••';
+    this.chat = new CSS2DObject(this.chatEl);
+    this.chat.center.set(0.5, 1);
+    this.chat.position.set(0.28, MODEL_HEIGHT + 0.08, 0.12);
+    this.chat.visible = false;
+    this.pivot.add(this.chat);
+    this.chatting = false;
+
     this.setPlaceholderModel(bot.color);
     ctx.parent.add(this.root);
   }
@@ -191,6 +201,14 @@ export class Actor {
     this.renderTag();
   }
 
+  setChatting(on) {
+    if (this.chatting === !!on) return;
+    this.chatting = !!on;
+    this.chatEl.dataset.on = on ? '1' : '0';
+    this.chat.visible = !!on;
+    if (on && !this.anim) this.hop(0.16);
+  }
+
   retire() {
     if (this.retiring) return;
     this.retiring = true;
@@ -199,6 +217,7 @@ export class Actor {
     for (const o of this.pickMeshes || []) this.ctx.pickables.delete(o);
     this.tagEl.dataset.mode = 'off';
     this.tag.visible = false;
+    if (this.chatEl) { this.chatEl.dataset.on = '0'; this.chat.visible = false; this.chatting = false; }
   }
 
   // ---------- motion ----------
@@ -270,6 +289,7 @@ export class Actor {
       const breathe = Math.sin(t * 2.1 + this.phase);
       sy = 1 + 0.018 * breathe; sx = 1 - 0.012 * breathe;
       if (s === 'working') { y = 0.012 * Math.abs(Math.sin(t * 9 + this.phase)); rx = 0.06; }
+      if (this.chatting) { y += 0.01 * Math.sin(t * 3.2 + this.phase); rz = 0.04 * Math.sin(t * 2.4 + this.phase); }
       if (s === 'stuck') rz = 0.09 * Math.sin(t * 1.3 + this.phase);
       if (s === 'error') {
         const k = (t + this.phase) % 1.6;
@@ -321,7 +341,7 @@ export class Actor {
     const base = (this.baseYaw || 0) + (this.anim?.kind === 'travel' ? 0 : RESTING_TURN);
     let target = base;
     if (this.hovered || this.selected) target = CAMERA_YAW;
-    else if (w > 0) {
+    else if (w > 0 && !this.chatting) {
       const seated = !this.spotIsLounge() && s !== 'idle';
       const lim = seated ? 0.8 : 1.9;                               // seated bots never leave the desk
       target = base + clamp(angleDiff(lookYaw, base), -lim, lim) * w;

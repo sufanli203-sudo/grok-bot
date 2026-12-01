@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { buildFloorStyles } from './floorstyle.js';
+import { installWorkstations } from './workstations.js';
 
 export const DESK_COUNT = 20;
 export const LOUNGE_COUNT = 6;
@@ -61,6 +62,11 @@ function finish(templates, spots, nightMaps, source) {
     if (new URLSearchParams(location.search).get('floorstyle') !== '0') style = buildFloorStyles(templates.floor_open, spots.lounges);   // test switch: ?floorstyle=0
   } catch (err) {
     console.warn('[office] floor styles skipped:', err.message);
+  }
+  try {
+    installWorkstations(templates.floor_open, spots);
+  } catch (err) {
+    console.warn('[office] workstations skipped:', err.message);
   }
   return { templates, spots, nightMaps, source, style };
 }

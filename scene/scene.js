@@ -13,6 +13,8 @@ import { Actor } from './actor.js';
 import { generateBlob } from './blobgen.js';
 import { Spring, clamp } from './spring.js';
 import { sofiaHour, fontsPromise } from './walls.js';
+import { applyStations } from './workstations.js';
+import { assignIdle, resetIdle } from './idle.js';
 
 // Relative to the page (not the site root), so the office also works when it is published in a sub-folder, e.g.
 // https://bodila51.github.io/grokbot-wallpaper/office/ -> ../assets. Locally the page is at `/`, where this is /assets.
@@ -24,9 +26,8 @@ const PHONE_SPAN_W = 29.5;                          // m across a phone's scene 
 const ZOOM = { min: 0.75, max: 3, focus: 2 };
 const UI_LEFT = 230, UI_RIGHT = 360;                   // glass panels the building must not hide behind
 const SIN_E = Math.sin(Math.atan(1 / Math.SQRT2));      // sin(35.264°) = ground foreshortening
-// Server desk numbers fill 1..20 in arrival order; seat them on the far side of the tables first (odd desks face
-// the camera), neighbours alternating so tags never collide.
-const DESK_ORDER = [1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20];
+// Desk numbers are the private stations in office-plan.js (1-8). The old far-side packing
+// of the communal tables is no longer used.
 
 let renderer, labels, camera, scene, container, callbacks, daylight, building, post;
 let assets = null;
@@ -174,7 +175,7 @@ function sync() {
   for (const [id, actor] of actors) if (!ids.has(id)) { actor.retire(); retiring.add(actor); actors.delete(id); }
 
   const maxShare = Math.max(0.0001, ...floorBots.map((b) => b.usage_share || 0));
-  const lounge = assignLounge(floorBots);
+  const idle = assignIdle(floorBots, assets, nowSec, actors);
   const flags = new Array(20).fill(0);
   const delay = Math.max(0, switchedAt + 0.55 - nowSec);
   for (const bot of floorBots) {
@@ -184,11 +185,14 @@ function sync() {
       actors.set(bot.id, actor);
       attachModel(actor, bot);
     }
-    const deskIdx = (DESK_ORDER[(bot.desk || 1) - 1] || 1) - 1;
+    const deskIdx = Math.max(0, (bot.desk || 1) - 1);
     const desk = assets.spots.desks[deskIdx] || assets.spots.desks[0];
-    if ((bot.effective_status || bot.status) === 'working' && !lounge.has(bot.id)) flags[deskIdx] = 1;
-    actor.update(bot, lounge.get(bot.id) || desk, { maxShare, selectedBot: view.selectedBot });
+    const spot = idle.get(bot.id) || desk;
+    if ((bot.effective_status || bot.status) === 'working' && !idle.has(bot.id)) flags[deskIdx] = 1;
+    actor.update(bot, spot, { maxShare, selectedBot: view.selectedBot });
+    actor.setChatting(!!spot.chat);
   }
+  applyStations(inst.obj, floorBots);
   building.setScreens(flags);
   const floor = floors.find((f) => f.id === building.activeId);
   building.setDisplayData({ floorName: floor ? floor.name : '', bots: floorBots, hour: sofiaHour(state.now) });
@@ -222,14 +226,6 @@ function settle(seconds = 3) {
   }
 }
 
-// Idle bots go to the lounge while seats last; the rest nap at their desks.
-function assignLounge(bots) {
-  const map = new Map();
-  const seats = assets.spots.lounges.filter(Boolean);
-  const idle = bots.filter((b) => (b.effective_status || b.status) === 'idle').sort((a, b) => (a.desk || 0) - (b.desk || 0));
-  idle.slice(0, seats.length).forEach((b, i) => map.set(b.id, seats[i]));
-  return map;
-}
 
 // Avatar chain (docs/AVATARS.md): 1. hand-made GLB assets/blobs/<avatar>.glb, 2. generated blob from bot.look
 // (shape / colour / accessory written by Grok Bot from a screenshot), 3. generated blob from a hash of the id.

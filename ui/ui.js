@@ -1399,7 +1399,8 @@ function renderCard(state, bot) {
   const fl = (state.floors || []).find((x) => x.id === bot.floor);
   const where = (fl && (fl.name || fl.id)) || bot.group || '';
   const desk = Number.isFinite(Number(bot.desk)) && bot.desk != null ? ' · 工位 ' + Number(bot.desk) : '';
-  setText(c.where, where + desk + ' · ' + seenText(bot));
+  const role = bot.role ? ' · ' + bot.role : '';
+  setText(c.where, where + desk + role + ' · ' + seenText(bot));
 
   setAttr(c.stDot, 'data-s', s);
   const since = parseTs(bot.since);
