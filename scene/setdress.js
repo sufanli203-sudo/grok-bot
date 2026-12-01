@@ -1,33 +1,25 @@
-// Floor-specific set dressing in the desk hall. Empty station slots and the
-// open floor get real office furniture, so the three rooms no longer share
-// one sparse layout. Groups are parented under style_media / style_library /
-// style_sofa and follow those corners' visibility.
+// Floor-specific architectural set dressing & spatial storytelling for the three distinct floors:
+//  - 1F 发文 (style_media): warm editorial content & media studio
+//  - 2F 调研 (style_library): dense, intimate walnut research library (only 2 desks, zero emptiness)
+//  - 3F 运营 (style_sofa): executive operations floor + stocked boutique tea pantry & hospitality lounge
+// Walkable aisles (desk aisle z -2.4..0.7, tea/lounge walk x 2.3..3.4, and idle.js waypoints) stay clear.
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { getMaterials, makeWovenRug, makeContactShadow, buildBotanicalPlant, mulberry } from './materials.js';
 
-const FLOOR_RGB = [240, 235, 227];
-const BOOKS = [0xECE6DA, 0xD3CABA, 0xABA294, 0x6B6762, 0x36363A, 0xBCA680, 0x7A5A48, 0x5A6A62, 0x8A6A5A];
-const RUG_H = 0.011;
+const BOOKS = [0xEAE2D4, 0xCFC4B1, 0x9C907E, 0x5E5850, 0x33312E, 0xB5956B, 0x764D3A, 0x4E6156, 0x866150, 0x455365];
+const BOOK_MATS = new Map();
+const ART_TEX = new Map();
 
-const MATS = {};
-const TEX = {};
-const GEOS = {};
-
-function tex(name, make) {
-  if (!TEX[name]) TEX[name] = make();
-  return TEX[name];
+function bookMat(idx) {
+  const key = idx % BOOKS.length;
+  if (!BOOK_MATS.has(key)) {
+    BOOK_MATS.set(key, new THREE.MeshStandardMaterial({ name: `sd_book_${key}`, color: BOOKS[key], roughness: 0.76, metalness: 0.02 }));
+  }
+  return BOOK_MATS.get(key);
 }
 
-function mat(name, color, roughness = 0.65, metalness = 0.04, extra = {}) {
-  if (!MATS[name]) MATS[name] = new THREE.MeshStandardMaterial({ name, color, roughness, metalness, ...extra });
-  return MATS[name];
-}
-
-function geo(name, make) {
-  if (!GEOS[name]) GEOS[name] = make();
-  return GEOS[name];
-}
-
-/** Build per-floor fill into the existing style groups (created if missing). */
+/** Build per-floor set dressing into the existing style groups (created if missing). */
 export function installSetDress(open) {
   if (!open || open.userData.setdress) return;
   open.userData.setdress = true;
@@ -49,483 +41,650 @@ function attach(open, name, build) {
   g.add(flatten(src, name + '_fill'));
 }
 
-// ---------------- the three floors ----------------
+// =====================================================================
+// 1F 发文 (style_media): Warm Editorial Content & Media Studio
+// Occupied desks: 1 (Nico), 3 (Vera), 5 (Zane), 7 (Amber)
+// Empty slots dressed: 2 (-3.55,-3.45), 4 (1.45,-3.45), 6 (-3.55,1.85), 8 (1.45,1.85)
+// =====================================================================
 
 function fillMedia(open, g) {
-  // Warm creative room: unused desk slots become storage and a pin board,
-  // a clay rug breaks the floor, plants and paper sit along the window and back.
-  rug(g, { kind: 'rect', x0: -6.15, z0: -2.08, x1: 1.85, z1: 0.72, r: 0.14, color: '#C9A78A', name: 'media_hall' });
+  const M = getMaterials();
 
-  sideboard(g, -3.55, -3.72, 1.28, 0.34, 0.62, 0, 4);
-  plant(g, -2.95, -3.42, 0.55, 21);
-  stacks(g, -3.85, 0.64, -3.55, 3, 11);
-  crate(g, -3.20, -3.48, 0.2);
+  // Large oatmeal-and-terracotta ribbed bouclé studio rug grounding the work hall
+  g.add(makeWovenRug({
+    name: 'media_hall', x0: -6.28, z0: -2.14, x1: 2.02, z1: 0.78,
+    base: '#CBB198', accent: '#9B6F56', border: '#845D47', pattern: 'boucle',
+  }));
 
-  pinBoard(g, 1.48, -3.78, 0.08);
-  crate(g, 1.05, -3.45, -0.15);
-  plant(g, 1.95, -3.40, 0.45, 8);
+  // Desk 2 slot: Fluted oak & travertine editorial archive sideboard + brass globe lamp + print stacks
+  credenza(g, -3.55, -3.72, 1.34, 0.40, 0.68, 0, M.oak, M.travertine, 3);
+  tableGlobeLamp(g, -3.12, 0.68, -3.72);
+  paperStacks(g, -3.88, 0.68, -3.66, 4, 11);
+  vinylCrate(g, -2.72, -3.50, 0.22);
 
-  cabinet(g, -3.58, 1.95, 0.85, 0.38, 0.92, Math.PI, 3);
-  stacks(g, -3.20, 0.94, 1.78, 2, 19);
-  plant(g, -4.15, 1.70, 0.7, 14);
+  // Desk 4 slot: Editorial mood & storyboard ("选题板") + ceramic vessel + lush olive tree
+  pinBoard(g, 1.46, -3.82, 0.08);
+  vinylCrate(g, 0.96, -3.48, -0.18);
+  buildBotanicalPlant(g, { x: 1.98, z: -3.44, scale: 0.95, seed: 8, kind: 'calathea', potStyle: 'ceramicClay' });
 
-  mediaConsole(g, 1.48, 1.98, Math.PI);
-  plant(g, 2.05, 1.58, 0.5, 6);
+  // Desk 6 slot: Studio equipment & proof cabinet + studio camera/lens case + snake plant
+  studioCabinet(g, -3.58, 1.96, 0.92, 0.42, 0.96, Math.PI);
+  paperStacks(g, -3.32, 0.96, 1.84, 3, 19);
+  cameraCase(g, -3.78, 0.96, 1.98, 0.14);
+  buildBotanicalPlant(g, { x: -4.22, z: 1.72, scale: 1.05, seed: 14, kind: 'snake', potStyle: 'ceramicCream' });
 
-  // Slim window ledge with plants and a magazine pile (ends before tree_3).
-  sideboard(g, -2.35, -5.58, 5.4, 0.28, 0.42, 0, 0);
-  plant(g, -4.7, -5.55, 0.6, 3);
-  plant(g, -1.4, -5.52, 0.42, 17);
-  plant(g, 0.15, -5.58, 0.5, 9);
-  stacks(g, -3.1, 0.44, -5.50, 4, 5);
+  // Desk 8 slot: Studio grading/preview media console + potted ficus
+  mediaConsole(g, 1.46, 1.98, Math.PI);
+  buildBotanicalPlant(g, { x: 2.06, z: 1.56, scale: 0.92, seed: 6, kind: 'calathea', potStyle: 'ceramicSage' });
 
-  // Back credenza
-  sideboard(g, -2.2, 5.38, 5.6, 0.36, 0.62, Math.PI, 2);
-  plant(g, -4.7, 5.15, 0.85, 12);
-  plant(g, 0.4, 5.20, 0.55, 22);
-  frame(g, -0.6, 0.95, 5.18, Math.PI, 0.38, 0.48, 0);
-  bin(g, -6.95, -4.15);
-  bin(g, 1.95, 0.95);
-  plant(g, -7.25, 4.35, 1.05, 4);
-  plant(g, -7.20, -5.25, 0.7, 28);
+  // Low travertine-topped window gallery bench along back window (clear of tree_3)
+  credenza(g, -2.35, -5.56, 5.6, 0.34, 0.44, 0, M.smokedOak, M.travertine, 0);
+  buildBotanicalPlant(g, { x: -4.65, y: 0.44, z: -5.54, scale: 0.85, seed: 3, kind: 'calathea', potStyle: 'ceramicCream', shadow: false });
+  buildBotanicalPlant(g, { x: -1.45, y: 0.44, z: -5.52, scale: 0.78, seed: 17, kind: 'snake', potStyle: 'ceramicClay', shadow: false });
+  buildBotanicalPlant(g, { x: 0.12, y: 0.44, z: -5.56, scale: 0.82, seed: 9, kind: 'calathea', potStyle: 'ceramicDark', shadow: false });
+  paperStacks(g, -3.15, 0.44, -5.50, 5, 5);
+  ceramicVaseGroup(g, -2.15, 0.44, -5.54);
+
+  // Back architectural studio credenza along front cutaway (z = 5.38, low height 0.64m)
+  credenza(g, -2.2, 5.38, 5.8, 0.40, 0.64, Math.PI, M.oak, M.travertine, 4);
+  framedPrint(g, -0.55, 0.94, 5.26, Math.PI, 0.44, 0.56, 0);
+  framedPrint(g, -1.25, 0.90, 5.26, Math.PI, 0.36, 0.46, 2);
+  ceramicVaseGroup(g, -3.50, 0.64, 5.36);
+  paperStacks(g, -2.45, 0.64, 5.34, 4, 29);
+
+  // Corner botanical trees, warm studio floor lamp, and architectural bins
+  buildBotanicalPlant(g, { x: -7.25, z: 4.35, scale: 1.38, seed: 4, kind: 'olive', potStyle: 'ceramicClay' });
+  buildBotanicalPlant(g, { x: -7.22, z: -5.22, scale: 1.10, seed: 28, kind: 'ficus', potStyle: 'ceramicCream' });
+  buildBotanicalPlant(g, { x: -4.80, z: 5.05, scale: 0.96, seed: 12, kind: 'calathea', potStyle: 'ceramicSage' });
+  buildBotanicalPlant(g, { x: 0.55, z: 5.10, scale: 0.92, seed: 22, kind: 'snake', potStyle: 'ceramicDark' });
+  brassFloorLamp(g, -6.95, 2.95);
+  wasteBin(g, -6.95, -4.15);
+  wasteBin(g, 1.98, 0.95);
 }
+
+// =====================================================================
+// 2F 调研 (style_library): Dense, Warm Heritage Walnut Research Library
+// Occupied desks: 2 (Ivy), 6 (Quinn) — only 2 desks, richly enveloped!
+// Empty slots dressed: 1, 3, 4, 5, 7, 8
+// =====================================================================
 
 function fillLibrary(open, g) {
-  // This floor has only two desks and needs the most fill: shelves in the
-  // empty grid, a reading table, archive along the window, a long back wall.
-  rug(g, { kind: 'rect', x0: -6.45, z0: -2.25, x1: 2.05, z1: 0.88, r: 0.16, color: '#A7B09A', name: 'library_hall' });
-  rug(g, { kind: 'rect', x0: -2.15, z0: -4.55, x1: 0.15, z1: -2.55, r: 0.1, color: '#B7B39E', name: 'library_read' });
+  const M = getMaterials();
 
-  bookshelf(g, -6.05, -3.72, 1.32, 0, 13);
-  plant(g, -5.35, -3.35, 0.45, 7);
+  // Grand heritage Kilim/Persian-inspired woven wool carpet uniting the entire 2F study hall
+  g.add(makeWovenRug({
+    name: 'library_hall', x0: -6.58, z0: -2.28, x1: 2.15, z1: 0.94,
+    base: '#938C78', accent: '#6B4E3B', border: '#465345', pattern: 'kilim',
+  }));
+  // Matching woven study rug under the window reading nook beside Ivy
+  g.add(makeWovenRug({
+    name: 'library_read', x0: -2.22, z0: -4.60, x1: 0.35, z1: -2.50,
+    base: '#A79982', accent: '#75543E', border: '#545E4F', pattern: 'kilim',
+  }));
 
+  // Desk 1 slot: Heritage walnut 4-tier bookcase + brass banker lamp on top
+  walnutBookcase(g, -6.05, -3.74, 1.42, 0, 13, 1.42);
+  buildBotanicalPlant(g, { x: -5.18, z: -3.38, scale: 0.85, seed: 7, kind: 'calathea', potStyle: 'ceramicSage' });
+
+  // Desk 3 slot: Intimate window reading nook (round walnut table, glowing banker lamp, reading armchair, brass floor lamp)
   readingTable(g, -1.05, -3.62);
-  cloneArmchair(open, g, -0.15, -4.42, -0.45);
-  floorLamp(g, -1.75, -4.28);
+  cloneArmchair(open, g, -0.10, -4.40, -0.48);
+  brassFloorLamp(g, -1.80, -4.28);
 
-  bookshelf(g, 1.45, -3.70, 1.22, 0, 29);
-  cart(g, 2.05, -3.15, -0.4, 31);
+  // Desk 4 slot: Tall walnut research bookcase + rolling brass-and-walnut book trolley
+  walnutBookcase(g, 1.44, -3.72, 1.28, 0, 29, 1.42);
+  libraryCart(g, 2.02, -3.12, -0.35, 31);
 
-  filing(g, -6.25, 2.00, Math.PI);
-  filing(g, -5.72, 2.02, Math.PI + 0.04);
-  plant(g, -6.85, 1.55, 0.6, 18);
+  // Desk 5 slot: Pair of archival map & card-catalog chests (walnut + olive steel + brass pulls) + tall Ficus
+  archivalCabinet(g, -6.28, 2.00, Math.PI);
+  archivalCabinet(g, -5.72, 2.02, Math.PI + 0.03);
+  tableGlobeLamp(g, -6.28, 1.08, 2.00);
+  buildBotanicalPlant(g, { x: -6.92, z: 1.56, scale: 1.15, seed: 18, kind: 'ficus', potStyle: 'ceramicClay' });
 
-  cart(g, -1.15, 1.95, Math.PI + 0.2, 41);
-  plant(g, -0.55, 1.58, 0.5, 2);
-  stacks(g, -1.45, 0.02, 1.55, 3, 44);
+  // Desk 7 slot: Rolling library book trolley + stacked reference folios + potted Calathea
+  libraryCart(g, -1.12, 1.96, Math.PI + 0.18, 41);
+  buildBotanicalPlant(g, { x: -0.48, z: 1.58, scale: 0.90, seed: 2, kind: 'calathea', potStyle: 'ceramicCream' });
+  folioStack(g, -1.55, 0.008, 1.58, 4, 44);
 
-  bookshelf(g, 1.42, 1.98, 1.28, Math.PI, 37);
+  // Desk 8 slot: Tall walnut research bookcase framing the edge before the lounge walkway (x = 2.3..3.4 clear!)
+  walnutBookcase(g, 1.42, 1.98, 1.32, Math.PI, 37, 1.44);
 
-  // Window catalog run, and a tall shelf wall at the back (clear of tree_2).
-  lowShelf(g, -2.4, -5.56, 5.6, 0, 51);
-  bookshelf(g, -3.9, 5.36, 2.2, Math.PI, 61);
-  bookshelf(g, -1.5, 5.38, 2.2, Math.PI, 71);
-  bookshelf(g, 0.85, 5.34, 2.0, Math.PI, 81);
-  plant(g, -5.55, 5.15, 0.9, 16);
-  plant(g, 2.05, 5.10, 0.7, 25);
-  plant(g, -5.15, 4.85, 0.8, 33);
-  bin(g, -7.05, -4.20);
-  frame(g, -7.92, 1.42, 2.38, Math.PI / 2, 0.34, 0.50, 1);
+  // Continuous low walnut catalog shelf along the back window wall (5.8m)
+  lowWalnutShelf(g, -2.4, -5.56, 5.8, 0, 51);
+  ceramicVaseGroup(g, -4.45, 0.74, -5.55);
+  brassGlobeAccent(g, -0.35, 0.74, -5.55);
+
+  // Grand 3-bay heritage walnut library wall along the front cutaway (z = 5.36, height 1.28m)
+  walnutBookcase(g, -3.95, 5.36, 2.25, Math.PI, 61, 1.28);
+  walnutBookcase(g, -1.52, 5.38, 2.25, Math.PI, 71, 1.28);
+  walnutBookcase(g, 0.85, 5.34, 2.05, Math.PI, 81, 1.28);
+
+  // Botanical trees & framed botanical/topographic prints on the left wainscoting wall
+  buildBotanicalPlant(g, { x: -5.65, z: 5.05, scale: 1.25, seed: 16, kind: 'olive', potStyle: 'ceramicClay' });
+  buildBotanicalPlant(g, { x: 2.08, z: 5.05, scale: 1.12, seed: 25, kind: 'ficus', potStyle: 'ceramicDark' });
+  buildBotanicalPlant(g, { x: -7.15, z: 3.95, scale: 1.05, seed: 33, kind: 'calathea', potStyle: 'ceramicSage' });
+  wasteBin(g, -7.05, -4.20);
+  framedPrint(g, -7.94, 1.52, 2.85, Math.PI / 2, 0.44, 0.60, 1);
+  framedPrint(g, -7.94, 1.52, 3.65, Math.PI / 2, 0.44, 0.60, 3);
 }
+
+// =====================================================================
+// 3F 运营 (style_sofa): Executive Ops Lounge & Stocked Boutique 茶水间
+// Occupied desks: 2 (Ora — director!), 5 (Leo), 7 (Reed)
+// Empty slots dressed: 1, 3, 4, 6, 8
+// =====================================================================
 
 function fillSofa(open, g) {
-  // Ops floor: a stocked tea corner, a small meeting nook, coat and printer,
-  // and a few lived-in pieces around the sofa that already belongs to this room.
-  rug(g, { kind: 'rect', x0: 0.55, z0: -4.45, x1: 2.25, z1: -2.55, r: 0.1, color: '#CDB39A', name: 'ops_nook' });
-  rug(g, { kind: 'rect', x0: 5.55, z0: -5.35, x1: 7.55, z1: -3.85, r: 0.1, color: '#D4C4AE', name: 'ops_tea' });
+  const M = getMaterials();
 
-  sideboard(g, -6.05, -3.72, 1.22, 0.34, 0.64, 0, 2);
-  plant(g, -5.45, -3.38, 0.5, 10);
-  stacks(g, -6.45, 0.66, -3.55, 2, 15);
+  // Warm natural wool-and-jute rugs defining the executive desk aisle, window huddle nook & pantry
+  g.add(makeWovenRug({
+    name: 'ops_work_runner', x0: -6.20, z0: -1.86, x1: -0.35, z1: 0.56,
+    base: '#CFC4B4', accent: '#A89782', border: '#8A7B69', pattern: 'boucle',
+  }));
+  g.add(makeWovenRug({
+    name: 'ops_nook', x0: 0.48, z0: -4.48, x1: 2.28, z1: -2.52,
+    base: '#CBB299', accent: '#9D7A5E', border: '#81624A', pattern: 'jute',
+  }));
+  g.add(makeWovenRug({
+    name: 'ops_tea', x0: 5.52, z0: -5.32, x1: 7.56, z1: -3.88,
+    base: '#D2C3AE', accent: '#AA967C', border: '#8D7A63', pattern: 'jute',
+  }));
 
-  plant(g, -1.05, -3.55, 0.75, 20);
-  bin(g, -1.55, -3.20);
+  // Desk 1 slot (beside Ora's director desk): Executive fluted walnut & travertine credenza
+  credenza(g, -6.05, -3.72, 1.32, 0.40, 0.68, 0, M.walnut, M.travertine, 3);
+  ceramicVaseGroup(g, -5.65, 0.68, -3.72);
+  paperStacks(g, -6.42, 0.68, -3.65, 3, 15);
+  buildBotanicalPlant(g, { x: -5.28, z: -3.38, scale: 0.88, seed: 10, kind: 'calathea', potStyle: 'ceramicCream' });
 
-  meetingNook(g, 1.48, -3.62);
+  // Desk 3 slot (giving Ora's executive desk prestige & breathing room): Sculptural Olive Tree in travertine planter
+  buildBotanicalPlant(g, { x: -1.05, z: -3.58, scale: 1.32, seed: 20, kind: 'olive', potStyle: 'ceramicCream' });
+  wasteBin(g, -1.58, -3.22);
 
-  filing(g, -3.70, 1.98, Math.PI);
-  plant(g, -3.15, 1.58, 0.45, 26);
+  // Desk 4 slot: Executive 2-seat walnut & leather coffee huddle nook by the window
+  meetingNook(g, 1.46, -3.62);
 
-  sideboard(g, 1.45, 1.98, 1.15, 0.34, 0.58, Math.PI, 1);
-  plant(g, 2.00, 1.58, 0.55, 30);
+  // Desk 6 slot: Sleek matte-charcoal & oak executive file cabinet
+  archivalCabinet(g, -3.68, 1.98, Math.PI, true);
+  buildBotanicalPlant(g, { x: -3.08, z: 1.60, scale: 0.82, seed: 26, kind: 'snake', potStyle: 'ceramicSage' });
 
-  printer(g, -7.15, -5.28, Math.PI / 2);
+  // Desk 8 slot: Warm oak hospitality sideboard bridging desks & lounge
+  credenza(g, 1.45, 1.98, 1.22, 0.38, 0.62, Math.PI, M.oak, M.travertine, 2);
+  buildBotanicalPlant(g, { x: 2.02, z: 1.56, scale: 0.90, seed: 30, kind: 'calathea', potStyle: 'ceramicClay' });
+
+  // Executive perimeter: multifunction printer, walnut coat valet + ceramic umbrella crock, low back credenza
+  printerStation(g, -7.15, -5.26, Math.PI / 2);
   coatRack(g, -7.30, 4.10);
-  umbrella(g, -6.85, 3.95);
-  sideboard(g, -2.4, 5.38, 4.2, 0.34, 0.58, Math.PI, 1);
-  plant(g, -4.3, 5.15, 0.8, 35);
-  plant(g, -0.5, 5.18, 0.55, 39);
-  plant(g, -7.20, -4.15, 0.65, 27);
+  umbrellaStand(g, -6.82, 3.96);
+  credenza(g, -2.4, 5.38, 4.4, 0.38, 0.62, Math.PI, M.oak, M.travertine, 3);
+  ceramicVaseGroup(g, -3.15, 0.62, 5.36);
+  paperStacks(g, -1.75, 0.62, 5.35, 3, 42);
+  buildBotanicalPlant(g, { x: -4.45, z: 5.05, scale: 1.15, seed: 35, kind: 'ficus', potStyle: 'ceramicClay' });
+  buildBotanicalPlant(g, { x: -0.45, z: 5.10, scale: 0.92, seed: 39, kind: 'calathea', potStyle: 'ceramicSage' });
+  buildBotanicalPlant(g, { x: -7.20, z: -4.15, scale: 0.95, seed: 27, kind: 'snake', potStyle: 'ceramicDark' });
 
-  cooler(g, 7.42, -4.58);
-  teaShelf(g, 7.12, -5.38);
-  floorLamp(g, 7.52, 1.42);
+  // Stocked Boutique 茶水间 & Lounge Styling
+  waterDispenser(g, 7.42, -4.58);
+  teaCaddyCabinet(g, 7.12, -5.38);
+  pantryWallShelfProps(g);
+  brassFloorLamp(g, 7.48, 1.40);
   sofaTableItems(g);
-  bin(g, 6.85, -3.15);
+  wasteBin(g, 6.85, -3.15);
 }
 
-// ---------------- pieces ----------------
+// =====================================================================
+// Handcrafted Architectural Furniture Pieces
+// =====================================================================
 
-function oak() { return mat('oak', 0xC9A57C, 0.52, 0.02, { map: tex('wood', woodMap) }); }
-function white() { return mat('bar_white', 0xEBE9E4, 0.62); }
-function dark() { return mat('desk_dark', 0x2A2724, 0.48, 0.1); }
-function black() { return mat('black', 0x1C1C1E, 0.4, 0.15); }
-function steel() { return mat('steel', 0x9AA0A6, 0.32, 0.5); }
-function fabric() { return mat('fabric_warm', 0xC9C5BE, 0.88, 0, { map: tex('fabric', fabricMap) }); }
-function graphite() { return mat('graphite', 0x3A3A3C, 0.7); }
-
-function add(g, geo, m, x, y, z, ry = 0, rx = 0) {
-  const mesh = new THREE.Mesh(geo, m);
-  mesh.position.set(x, y, z);
-  mesh.rotation.set(rx, ry, 0, 'YXZ');
-  mesh.castShadow = false;
-  g.add(mesh);
-  return mesh;
+function grp(parent, x, z, yaw = 0) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  g.rotation.y = yaw;
+  parent.add(g);
+  return g;
 }
 
-function box(g, m, w, h, d, x, y, z, ry = 0) {
-  return add(g, new THREE.BoxGeometry(w, h, d), m, x, y, z, ry);
+function addM(parent, geo, mat, x, y, z, ry = 0, rx = 0, rz = 0) {
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(x, y, z);
+  m.rotation.set(rx, ry, rz, 'YXZ');
+  parent.add(m);
+  return m;
 }
 
-function cyl(g, m, rT, rB, h, x, y, z, seg = 16, rx = 0) {
-  return add(g, new THREE.CylinderGeometry(rT, rB, h, seg), m, x, y, z, 0, rx);
+function box(parent, mat, w, h, d, x, y, z, ry = 0) {
+  return addM(parent, new THREE.BoxGeometry(w, h, d), mat, x, y, z, ry);
 }
 
-function shadow(g, w, d, x, z, a = 0.2) {
-  const key = `sh_${w.toFixed(2)}_${d.toFixed(2)}_${a}`;
-  if (!MATS[key]) {
-    MATS[key] = new THREE.MeshBasicMaterial({
-      name: key, color: 0xffffff, map: tex('contact', contactMap),
-      transparent: true, opacity: a, depthWrite: false,
-    });
-  }
-  const mesh = add(g, geo(`plane_${w}_${d}`, () => new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2)), MATS[key], x, 0.0048, z);
-  mesh.renderOrder = -1;
-  mesh.userData.keep = true;
-  return mesh;
+function rbox(parent, mat, w, h, d, x, y, z, r = 0.012, ry = 0) {
+  const rad = Math.min(r, w / 2 - 1e-4, h / 2 - 1e-4, d / 2 - 1e-4);
+  return addM(parent, new RoundedBoxGeometry(w, h, d, 2, rad), mat, x, y, z, ry);
 }
 
-function sideboard(g, x, z, L, D, H, yaw, doors = 2) {
-  const s = group(g, x, z, yaw);
-  box(s, white(), L, H - 0.06, D, 0, (H - 0.06) / 2 + 0.02, 0);
-  box(s, oak(), L + 0.02, 0.03, D + 0.02, 0, H - 0.015, 0);
-  box(s, black(), L - 0.06, 0.04, D - 0.08, 0, 0.02, 0);
-  const n = Math.max(1, doors);
-  const cw = L / n;
-  for (let i = 0; i < n; i++) {
-    const lx = -L / 2 + cw * (i + 0.5);
-    box(s, dark(), 0.006, H - 0.16, 0.01, lx, H / 2, D / 2 + 0.002);
-    box(s, black(), 0.04, 0.01, 0.01, lx + 0.12, H * 0.5, D / 2 + 0.004);
-  }
-  shadow(g, L + 0.1, D + 0.1, x, z, 0.2);
+function cyl(parent, mat, rT, rB, h, x, y, z, seg = 14, rx = 0, rz = 0) {
+  return addM(parent, new THREE.CylinderGeometry(rT, rB, h, seg), mat, x, y, z, 0, rx, rz);
 }
 
-function cabinet(g, x, z, L, D, H, yaw) {
-  const s = group(g, x, z, yaw);
-  box(s, oak(), L, H, D, 0, H / 2, 0);
-  box(s, dark(), L - 0.06, 0.012, 0.02, 0, H * 0.62, -D / 2 + 0.01);
-  box(s, dark(), L - 0.06, 0.012, 0.02, 0, H * 0.38, -D / 2 + 0.01);
-  box(s, black(), 0.06, 0.01, 0.012, 0, H * 0.62, -D / 2 + 0.002);
-  box(s, black(), 0.06, 0.01, 0.012, 0, H * 0.38, -D / 2 + 0.002);
-  shadow(g, L + 0.08, D + 0.08, x, z, 0.2);
-}
-
-function bookshelf(g, x, z, L, yaw, seed) {
-  const s = group(g, x, z, yaw), D = 0.32, H = 1.28, T = 0.022;
-  const rnd = mulberry(seed);
-  box(s, white(), L, T, D, 0, 0.04, 0);
-  box(s, oak(), L + 0.014, 0.028, D + 0.014, 0, H - 0.014, 0);
-  box(s, white(), L, H - 0.08, 0.012, 0, H / 2, D / 2 - 0.006);
-  const n = Math.max(1, Math.round(L / 0.85)), cw = L / n;
-  for (let i = 0; i <= n; i++) box(s, white(), T, H - 0.08, D, -L / 2 + T / 2 + i * (L - T) / n, H / 2, 0);
-  const levels = [0.06, 0.45, 0.84];
-  for (let i = 0; i < n; i++) {
-    const a = -L / 2 + i * cw + T, b = a + cw - T;
-    for (const y0 of levels) {
-      box(s, white(), cw - T, T, D - 0.02, (a + b) / 2, y0, 0);
-      books(s, a, b, y0 + T / 2, 0.32, D, rnd);
+function credenza(g, x, z, L, D, H, yaw, bodyMat, topMat, doors = 2) {
+  const M = getMaterials();
+  const s = grp(g, x, z, yaw);
+  // Recessed dark plinth base
+  box(s, M.obsidian, L - 0.08, 0.06, D - 0.08, 0, 0.03, 0);
+  // Main cabinet body
+  rbox(s, bodyMat, L, H - 0.09, D, 0, 0.06 + (H - 0.09) / 2, 0, 0.01);
+  // Honed travertine or timber cap
+  rbox(s, topMat, L + 0.025, 0.032, D + 0.025, 0, H - 0.016, 0, 0.008);
+  if (doors > 0) {
+    const cw = L / doors;
+    for (let i = 0; i < doors; i++) {
+      const lx = -L / 2 + cw * (i + 0.5);
+      if (i > 0) box(s, M.obsidian, 0.008, H - 0.14, 0.01, -L / 2 + cw * i, H / 2 + 0.01, D / 2 + 0.002);
+      // Brushed brass door pull
+      box(s, M.brass, 0.075, 0.012, 0.016, lx + cw * 0.22, H * 0.62, D / 2 + 0.008);
     }
   }
-  shadow(g, L + 0.1, D + 0.1, x, z, 0.22);
+  const sw = Math.abs(Math.cos(yaw)) > 0.5 ? L + 0.18 : D + 0.18;
+  const sd = Math.abs(Math.cos(yaw)) > 0.5 ? D + 0.18 : L + 0.18;
+  g.add(makeContactShadow(sw, sd, x, z, 0.24));
 }
 
-function lowShelf(g, x, z, L, yaw, seed) {
-  const s = group(g, x, z, yaw), D = 0.30, H = 0.72, T = 0.02;
-  const rnd = mulberry(seed);
-  box(s, white(), L, H - 0.05, D, 0, (H - 0.05) / 2 + 0.02, 0);
-  box(s, oak(), L + 0.016, 0.026, D + 0.016, 0, H - 0.013, 0);
-  const mid = 0.36;
-  box(s, white(), L - 0.04, T, D - 0.02, 0, mid, 0);
-  const n = Math.max(2, Math.round(L / 0.9)), cw = L / n;
-  for (let i = 0; i < n; i++) {
-    const a = -L / 2 + i * cw + 0.02, b = a + cw - 0.04;
-    books(s, a, b, 0.05, 0.26, D, rnd);
-    books(s, a, b, mid + 0.02, 0.26, D, rnd);
+function studioCabinet(g, x, z, L, D, H, yaw) {
+  const M = getMaterials();
+  const s = grp(g, x, z, yaw);
+  box(s, M.obsidian, L - 0.06, 0.06, D - 0.06, 0, 0.03, 0);
+  rbox(s, M.smokedOak, L, H - 0.08, D, 0, 0.06 + (H - 0.08) / 2, 0, 0.012);
+  rbox(s, M.travertine, L + 0.02, 0.028, D + 0.02, 0, H - 0.014, 0, 0.008);
+  for (const dy of [H * 0.64, H * 0.36]) {
+    box(s, M.obsidian, L - 0.06, 0.010, 0.016, 0, dy, -D / 2 + 0.006);
+    box(s, M.brass, 0.12, 0.012, 0.016, 0, dy + 0.05, -D / 2 - 0.006);
   }
-  shadow(g, L + 0.1, D + 0.1, x, z, 0.2);
+  g.add(makeContactShadow(L + 0.16, D + 0.16, x, z, 0.24));
 }
 
-function books(s, x0, x1, y0, h, D, rnd) {
-  const pick = () => mat(`book_${Math.floor(rnd() * BOOKS.length)}`, BOOKS[Math.floor(rnd() * BOOKS.length)], 0.78);
-  const back = -D / 2 + 0.02;
-  if (rnd() < 0.18) {
-    let y = y0;
-    for (let i = 0, n = 2 + Math.floor(rnd() * 3); i < n; i++) {
-      const t = 0.024 + rnd() * 0.014, w = 0.16 + rnd() * 0.06, d = 0.14 + rnd() * 0.05;
-      box(s, pick(), w, t, d, x0 + 0.05 + w / 2 + (rnd() - 0.5) * 0.02, y + t / 2, back + d / 2, (rnd() - 0.5) * 0.12);
-      y += t;
+function walnutBookcase(g, x, z, L, yaw, seed, H = 1.38) {
+  const M = getMaterials();
+  const s = grp(g, x, z, yaw), D = 0.36, T = 0.024;
+  const rnd = mulberry(seed);
+  box(s, M.obsidian, L - 0.06, 0.06, D - 0.06, 0, 0.03, 0);
+  rbox(s, M.walnut, L, T, D, 0, 0.06 + T / 2, 0, 0.005);
+  rbox(s, M.walnut, L + 0.024, 0.032, D + 0.024, 0, H - 0.016, 0, 0.008);
+  box(s, M.smokedOak, L, H - 0.09, 0.014, 0, H / 2, D / 2 - 0.007);
+  const n = Math.max(1, Math.round(L / 0.78)), cw = L / n;
+  for (let i = 0; i <= n; i++) {
+    box(s, M.walnut, T, H - 0.09, D, -L / 2 + T / 2 + i * (L - T) / n, H / 2, 0);
+  }
+  const shelfCount = H > 1.35 ? 3 : 2;
+  const stepH = (H - 0.14) / (shelfCount + 0.2);
+  for (let i = 0; i < n; i++) {
+    const a = -L / 2 + i * cw + T, b = a + cw - T;
+    for (let lv = 0; lv < shelfCount; lv++) {
+      const y0 = 0.08 + lv * stepH;
+      if (lv > 0) box(s, M.walnut, cw - T, T, D - 0.02, (a + b) / 2, y0, 0);
+      shelfBooks(s, a, b, y0 + T / 2, stepH - 0.04, D, rnd);
+    }
+  }
+  const sw = Math.abs(Math.cos(yaw)) > 0.5 ? L + 0.18 : D + 0.18;
+  const sd = Math.abs(Math.cos(yaw)) > 0.5 ? D + 0.18 : L + 0.18;
+  g.add(makeContactShadow(sw, sd, x, z, 0.26));
+}
+
+function lowWalnutShelf(g, x, z, L, yaw, seed) {
+  const M = getMaterials();
+  const s = grp(g, x, z, yaw), D = 0.34, H = 0.74, T = 0.022;
+  const rnd = mulberry(seed);
+  box(s, M.obsidian, L - 0.06, 0.05, D - 0.06, 0, 0.025, 0);
+  rbox(s, M.walnut, L, H - 0.07, D, 0, 0.05 + (H - 0.07) / 2, 0, 0.008);
+  rbox(s, M.travertine, L + 0.024, 0.028, D + 0.024, 0, H - 0.014, 0, 0.008);
+  const mid = 0.38;
+  box(s, M.walnut, L - 0.04, T, D - 0.02, 0, mid, 0);
+  const n = Math.max(2, Math.round(L / 0.92)), cw = L / n;
+  for (let i = 0; i < n; i++) {
+    const a = -L / 2 + i * cw + 0.03, b = a + cw - 0.06;
+    shelfBooks(s, a, b, 0.06, 0.28, D, rnd);
+    shelfBooks(s, a, b, mid + 0.02, 0.28, D, rnd);
+  }
+  g.add(makeContactShadow(L + 0.18, D + 0.18, x, z, 0.24));
+}
+
+function shelfBooks(s, x0, x1, y0, h, D, rnd) {
+  const M = getMaterials();
+  const back = -D / 2 + 0.024;
+  if (rnd() < 0.16) {
+    // Archival banker box or lying folio stack
+    if (rnd() < 0.45) {
+      rbox(s, M.paperCream, Math.min(0.28, x1 - x0 - 0.06), Math.min(0.20, h - 0.03), 0.22, (x0 + x1) / 2, y0 + 0.10, back + 0.12, 0.006);
+      box(s, M.brass, 0.06, 0.024, 0.006, (x0 + x1) / 2, y0 + 0.11, back + 0.232);
+    } else {
+      let y = y0;
+      for (let i = 0, n = 2 + Math.floor(rnd() * 3); i < n; i++) {
+        const t = 0.026 + rnd() * 0.014, w = 0.18 + rnd() * 0.06, d = 0.15 + rnd() * 0.05;
+        box(s, bookMat(Math.floor(rnd() * BOOKS.length)), w, t, d, x0 + 0.06 + w / 2 + (rnd() - 0.5) * 0.02, y + t / 2, back + d / 2, (rnd() - 0.5) * 0.14);
+        y += t;
+      }
     }
     return;
   }
-  const stop = x1 - 0.01 - (rnd() < 0.5 ? 0.08 + rnd() * 0.2 : 0);
-  let x = x0 + 0.006 + rnd() * 0.04;
+  const stop = x1 - 0.014 - (rnd() < 0.45 ? 0.06 + rnd() * 0.18 : 0);
+  let x = x0 + 0.01 + rnd() * 0.035;
   while (true) {
-    const t = 0.018 + rnd() * 0.022, bh = Math.min(h - 0.02, 0.16 + rnd() * 0.1), d = 0.14 + rnd() * 0.06;
+    const t = 0.018 + rnd() * 0.022, bh = Math.min(h - 0.02, 0.17 + rnd() * 0.11), d = 0.15 + rnd() * 0.06;
     if (x + t > stop) break;
-    box(s, pick(), t, bh, d, x + t / 2, y0 + bh / 2, back + d / 2);
-    x += t + (rnd() < 0.12 ? 0.006 : 0.0016);
+    box(s, bookMat(Math.floor(rnd() * BOOKS.length)), t, bh, d, x + t / 2, y0 + bh / 2, back + d / 2);
+    x += t + (rnd() < 0.12 ? 0.006 : 0.0018);
   }
 }
 
-function stacks(g, x, y, z, n, seed) {
+function paperStacks(g, x, y, z, n, seed) {
+  const M = getMaterials();
   const rnd = mulberry(seed);
-  const papers = [mat('paper', 0xF4F0E6, 0.85), mat('paper_cream', 0xE8E0D0, 0.85), mat('paper_grey', 0xD8D4CC, 0.85)];
+  const papers = [M.paperWarm, M.paperCream, M.paperSlate];
   let py = y;
   for (let i = 0; i < n; i++) {
-    const t = 0.008 + rnd() * 0.012, w = 0.18 + rnd() * 0.06, d = 0.13 + rnd() * 0.04;
-    box(g, papers[i % 3], w, t, d, x + (rnd() - 0.5) * 0.03, py + t / 2, z, (rnd() - 0.5) * 0.22);
+    const t = 0.009 + rnd() * 0.012, w = 0.19 + rnd() * 0.06, d = 0.14 + rnd() * 0.04;
+    box(g, papers[i % 3], w, t, d, x + (rnd() - 0.5) * 0.025, py + t / 2, z, (rnd() - 0.5) * 0.22);
     py += t;
   }
 }
 
-function crate(g, x, z, yaw) {
-  const m = mat('crate', 0xB89A6E, 0.7);
-  box(g, m, 0.28, 0.16, 0.22, x, 0.09, z, yaw);
-  box(g, dark(), 0.26, 0.01, 0.20, x, 0.165, z, yaw);
-  stacks(g, x, 0.18, z, 2, Math.floor(x * 40 + z * 10));
-  shadow(g, 0.34, 0.28, x, z, 0.14);
-}
-
-function filing(g, x, z, yaw) {
-  const s = group(g, x, z, yaw);
-  const L = 0.42, D = 0.52, H = 1.05;
-  box(s, steel(), L, H, D, 0, H / 2, 0);
-  for (const y of [0.22, 0.48, 0.74]) {
-    box(s, dark(), L - 0.04, 0.01, 0.016, 0, y, -D / 2 + 0.01);
-    box(s, black(), 0.08, 0.012, 0.012, 0, y, -D / 2 + 0.002);
+function folioStack(g, x, y, z, n, seed) {
+  const rnd = mulberry(seed);
+  let py = y;
+  for (let i = 0; i < n; i++) {
+    const t = 0.024 + rnd() * 0.014, w = 0.26 + rnd() * 0.06, d = 0.20 + rnd() * 0.05;
+    box(g, bookMat(i + seed), w, t, d, x + (rnd() - 0.5) * 0.02, py + t / 2, z, (rnd() - 0.5) * 0.24);
+    py += t;
   }
-  shadow(g, L + 0.08, D + 0.08, x, z, 0.2);
+  g.add(makeContactShadow(0.38, 0.34, x, z, 0.18));
 }
 
-function cart(g, x, z, yaw, seed) {
-  const s = group(g, x, z, yaw), rnd = mulberry(seed);
-  const L = 0.62, D = 0.38;
-  box(s, oak(), L, 0.02, D, 0, 0.92, 0);
-  box(s, oak(), L, 0.02, D, 0, 0.48, 0);
+function vinylCrate(g, x, z, yaw) {
+  const M = getMaterials();
+  const s = grp(g, x, z, yaw);
+  rbox(s, M.oak, 0.34, 0.22, 0.26, 0, 0.11, 0, 0.008);
+  box(s, M.obsidian, 0.30, 0.012, 0.22, 0, 0.215, 0);
+  for (let i = 0; i < 6; i++) {
+    box(s, bookMat(i + 2), 0.014, 0.24, 0.21, -0.10 + i * 0.036, 0.22, 0, (i % 2 ? 0.04 : -0.03));
+  }
+  g.add(makeContactShadow(0.42, 0.34, x, z, 0.18));
+}
+
+function cameraCase(g, x, y, z, yaw) {
+  const M = getMaterials();
+  const s = grp(g, x, z, yaw);
+  s.position.y = y;
+  rbox(s, M.obsidian, 0.26, 0.16, 0.18, 0, 0.08, 0, 0.016);
+  box(s, M.brass, 0.04, 0.024, 0.01, -0.07, 0.12, 0.092);
+  box(s, M.brass, 0.04, 0.024, 0.01, 0.07, 0.12, 0.092);
+  rbox(s, M.leather, 0.11, 0.022, 0.024, 0, 0.172, 0, 0.006);
+}
+
+function archivalCabinet(g, x, z, yaw, charcoalStyle = false) {
+  const M = getMaterials();
+  const s = grp(g, x, z, yaw);
+  const L = 0.46, D = 0.54, H = 1.06;
+  const bodyMat = charcoalStyle ? M.charcoal : M.oliveCabinet;
+  box(s, M.obsidian, L - 0.04, 0.05, D - 0.04, 0, 0.025, 0);
+  rbox(s, bodyMat, L, H - 0.06, D, 0, 0.05 + (H - 0.06) / 2, 0, 0.01);
+  rbox(s, M.walnut, L + 0.02, 0.028, D + 0.02, 0, H - 0.014, 0, 0.008);
+  for (const y of [0.24, 0.50, 0.76]) {
+    box(s, M.obsidian, L - 0.05, 0.010, 0.014, 0, y, -D / 2 + 0.006);
+    box(s, M.brass, 0.09, 0.014, 0.016, 0, y + 0.08, -D / 2 - 0.006);
+  }
+  g.add(makeContactShadow(L + 0.14, D + 0.14, x, z, 0.24));
+}
+
+function libraryCart(g, x, z, yaw, seed) {
+  const M = getMaterials();
+  const s = grp(g, x, z, yaw), rnd = mulberry(seed);
+  const L = 0.66, D = 0.40;
+  rbox(s, M.walnut, L, 0.026, D, 0, 0.90, 0, 0.006);
+  rbox(s, M.walnut, L, 0.026, D, 0, 0.46, 0, 0.006);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    box(s, black(), 0.025, 0.92, 0.025, sx * (L / 2 - 0.04), 0.46, sz * (D / 2 - 0.04));
-    cyl(s, black(), 0.03, 0.03, 0.04, sx * (L / 2 - 0.04), 0.03, sz * (D / 2 - 0.04), 10);
+    cyl(s, M.brass, 0.012, 0.012, 0.92, sx * (L / 2 - 0.04), 0.47, sz * (D / 2 - 0.04), 8);
+    cyl(s, M.obsidian, 0.028, 0.028, 0.036, sx * (L / 2 - 0.04), 0.028, sz * (D / 2 - 0.04), 10);
   }
-  books(s, -L / 2 + 0.04, L / 2 - 0.04, 0.50, 0.32, D, rnd);
-  stacks(s, 0.08, 0.94, 0.0, 2, seed + 3);
-  shadow(g, L + 0.1, D + 0.1, x, z, 0.16);
+  shelfBooks(s, -L / 2 + 0.05, L / 2 - 0.05, 0.48, 0.34, D, rnd);
+  folioStack(s, 0.06, 0.915, 0.0, 2, seed + 3);
+  g.add(makeContactShadow(L + 0.16, D + 0.16, x, z, 0.20));
 }
 
-function printer(g, x, z, yaw) {
-  const s = group(g, x, z, yaw);
-  const body = mat('printer', 0xC8CAD0, 0.4, 0.15);
-  box(s, body, 0.52, 0.36, 0.48, 0, 0.26, 0);
-  box(s, body, 0.46, 0.08, 0.18, 0, 0.50, -0.08);
-  box(s, dark(), 0.40, 0.012, 0.28, 0, 0.45, 0.06);
-  box(s, mat('panel', 0x1A1C20, 0.3), 0.16, 0.04, 0.10, 0.12, 0.48, -0.16);
-  box(s, mat('paper', 0xF4F0E6, 0.85), 0.28, 0.02, 0.20, 0, 0.47, 0.22);
-  shadow(g, 0.6, 0.56, x, z, 0.2);
+function printerStation(g, x, z, yaw) {
+  const M = getMaterials();
+  const s = grp(g, x, z, yaw);
+  // Low walnut printer stand + refined matte-stone multifunction printer
+  rbox(s, M.walnut, 0.58, 0.46, 0.54, 0, 0.23, 0, 0.012);
+  rbox(s, M.creamCabinet, 0.50, 0.30, 0.46, 0, 0.61, 0, 0.016);
+  rbox(s, M.obsidian, 0.44, 0.03, 0.34, 0, 0.77, -0.02, 0.006);
+  box(s, M.obsidian, 0.16, 0.04, 0.09, 0.13, 0.78, -0.18);
+  box(s, M.paperWarm, 0.28, 0.016, 0.20, 0, 0.77, 0.18);
+  g.add(makeContactShadow(0.68, 0.64, x, z, 0.24));
 }
 
-function cooler(g, x, z) {
-  const s = group(g, x, z, 0.15);
-  box(s, white(), 0.32, 0.92, 0.32, 0, 0.47, 0);
-  box(s, dark(), 0.18, 0.02, 0.08, 0, 0.72, -0.16);
-  cyl(s, mat('spigot', 0x8A9096, 0.3, 0.5), 0.012, 0.012, 0.04, 0, 0.68, -0.17, 8);
-  const bottle = mat('bottle_blu', 0x6A8FA8, 0.22, 0.15);
-  cyl(s, bottle, 0.12, 0.13, 0.36, 0, 1.14, 0, 18);
-  cyl(s, bottle, 0.045, 0.05, 0.08, 0, 1.36, 0, 12);
-  cyl(s, mat('paper', 0xF4F0E6, 0.85), 0.05, 0.05, 0.02, 0, 0.22, -0.18, 10);
-  shadow(g, 0.42, 0.42, x, z, 0.2);
+function waterDispenser(g, x, z) {
+  const M = getMaterials();
+  const s = grp(g, x, z, 0.15);
+  rbox(s, M.creamCabinet, 0.34, 0.94, 0.34, 0, 0.47, 0, 0.018);
+  rbox(s, M.obsidian, 0.22, 0.16, 0.06, 0, 0.72, -0.15, 0.008);
+  cyl(s, M.brass, 0.010, 0.010, 0.04, -0.03, 0.74, -0.175, 8);
+  cyl(s, M.steel, 0.010, 0.010, 0.04, 0.03, 0.74, -0.175, 8);
+  // Glass sparkling/filtered water reservoir carboy
+  cyl(s, M.glassClear, 0.125, 0.135, 0.36, 0, 1.13, 0, 18);
+  cyl(s, M.glassClear, 0.048, 0.052, 0.08, 0, 1.35, 0, 12);
+  g.add(makeContactShadow(0.46, 0.46, x, z, 0.22));
 }
 
-function teaShelf(g, x, z) {
-  const s = group(g, x, z, 0.08);
-  box(s, white(), 0.42, 0.72, 0.30, 0, 0.38, 0);
-  box(s, oak(), 0.44, 0.025, 0.32, 0, 0.75, 0);
-  box(s, white(), 0.40, 0.016, 0.28, 0, 0.40, 0);
-  cyl(s, mat('tin_a', 0x8C6A4A, 0.5), 0.04, 0.04, 0.11, -0.1, 0.82, 0.02, 12);
-  cyl(s, mat('tin_b', 0x6A7A68, 0.5), 0.038, 0.038, 0.09, 0.0, 0.81, -0.04, 12);
-  cyl(s, mat('mug_c', 0x7A8B7A, 0.4), 0.032, 0.028, 0.07, 0.12, 0.80, 0.04, 12);
-  box(s, oak(), 0.14, 0.08, 0.10, -0.08, 0.45, 0.0);
-  box(s, mat('tin_c', 0xC4B49A, 0.55), 0.12, 0.07, 0.10, 0.10, 0.445, 0.02, 0.2);
-  shadow(g, 0.5, 0.38, x, z, 0.18);
+function teaCaddyCabinet(g, x, z) {
+  const M = getMaterials();
+  const s = grp(g, x, z, 0.08);
+  rbox(s, M.oak, 0.48, 0.76, 0.34, 0, 0.38, 0, 0.010);
+  rbox(s, M.travertine, 0.50, 0.028, 0.36, 0, 0.774, 0, 0.008);
+  cyl(s, M.ceramicClay, 0.042, 0.042, 0.115, -0.12, 0.845, 0.02, 14);
+  cyl(s, M.brass, 0.044, 0.044, 0.012, -0.12, 0.908, 0.02, 14);
+  cyl(s, M.ceramicSage, 0.038, 0.038, 0.095, 0.01, 0.835, -0.04, 14);
+  cyl(s, M.ceramicCream, 0.045, 0.036, 0.065, 0.14, 0.820, 0.04, 14);
+  g.add(makeContactShadow(0.58, 0.44, x, z, 0.20));
+}
+
+function pantryWallShelfProps(g) {
+  // Props resting on the 3F floating walnut shelf over the zellige backsplash (y = 1.58, z = -5.70)
+  const M = getMaterials();
+  const y = 1.58, z = -5.70;
+  cyl(g, M.ceramicCream, 0.036, 0.032, 0.08, 4.75, y + 0.04, z, 14);
+  cyl(g, M.ceramicCream, 0.036, 0.032, 0.08, 4.86, y + 0.04, z, 14);
+  cyl(g, M.ceramicSage, 0.036, 0.032, 0.08, 4.97, y + 0.04, z, 14);
+  cyl(g, M.ceramicClay, 0.052, 0.052, 0.14, 5.45, y + 0.07, z, 14);
+  cyl(g, M.brass, 0.054, 0.054, 0.014, 5.45, y + 0.145, z, 14);
+  cyl(g, M.ceramicDark, 0.048, 0.048, 0.12, 5.62, y + 0.06, z, 14);
+  cyl(g, M.glassClear, 0.042, 0.046, 0.15, 6.25, y + 0.075, z, 14);
+  buildBotanicalPlant(g, { x: 6.95, y, z: z + 0.02, scale: 0.65, seed: 88, kind: 'desk', potStyle: 'ceramicClay', shadow: false });
 }
 
 function coatRack(g, x, z) {
-  const s = group(g, x, z, 0.3);
-  cyl(s, dark(), 0.08, 0.09, 0.03, 0, 0.02, 0, 12);
-  cyl(s, dark(), 0.016, 0.016, 1.55, 0, 0.80, 0, 8);
-  for (const a of [0.2, 1.5, 2.6, 3.9]) {
-    const arm = box(s, dark(), 0.22, 0.012, 0.012, Math.cos(a) * 0.1, 1.48, Math.sin(a) * 0.1, a);
-    arm.rotation.z = 0.15;
+  const M = getMaterials();
+  const s = grp(g, x, z, 0.3);
+  cyl(s, M.travertine, 0.12, 0.135, 0.035, 0, 0.018, 0, 16);
+  cyl(s, M.walnut, 0.018, 0.022, 1.58, 0, 0.82, 0, 10);
+  for (const a of [0.2, 1.6, 2.9, 4.3]) {
+    const arm = box(s, M.brass, 0.22, 0.014, 0.014, Math.cos(a) * 0.10, 1.52, Math.sin(a) * 0.10, a);
+    arm.rotation.z = 0.22;
   }
-  // One hanging coat, slightly askew, not a row of identical ones.
-  const coat = mat('coat', 0x3A3F4A, 0.85);
-  box(s, coat, 0.28, 0.55, 0.08, 0.10, 1.10, 0.02, 0.25);
-  box(s, coat, 0.12, 0.28, 0.06, 0.22, 1.18, 0.02, 0.4);
-  shadow(g, 0.4, 0.4, x, z, 0.16);
+  // One tailored wool coat draped casually
+  rbox(s, M.woolDark, 0.28, 0.56, 0.09, 0.10, 1.12, 0.02, 0.035, 0.24);
+  rbox(s, M.woolDark, 0.12, 0.30, 0.07, 0.22, 1.19, 0.02, 0.028, 0.38);
+  g.add(makeContactShadow(0.42, 0.42, x, z, 0.18));
 }
 
-function umbrella(g, x, z) {
-  const s = group(g, x, z, -0.2);
-  cyl(s, mat('ceramic', 0xE4DED4, 0.55), 0.09, 0.08, 0.22, 0, 0.12, 0, 14);
-  const shaft = mat('umbra', 0x2A3038, 0.4, 0.1);
-  const cloth = mat('umbra_c', 0x4A5560, 0.7);
-  cyl(s, shaft, 0.008, 0.008, 0.72, 0.02, 0.50, 0.01, 6, 0.12);
-  add(s, new THREE.ConeGeometry(0.07, 0.10, 10), cloth, 0.06, 0.88, 0.04, 0, 0.2);
-  cyl(s, shaft, 0.007, 0.007, 0.65, -0.03, 0.46, -0.01, 6, -0.18);
-  shadow(g, 0.28, 0.28, x, z, 0.12);
+function umbrellaStand(g, x, z) {
+  const M = getMaterials();
+  const s = grp(g, x, z, -0.2);
+  cyl(s, M.ceramicCream, 0.10, 0.088, 0.28, 0, 0.14, 0, 16);
+  cyl(s, M.brass, 0.102, 0.102, 0.014, 0, 0.28, 0, 16);
+  cyl(s, M.walnut, 0.009, 0.009, 0.74, 0.02, 0.52, 0.01, 6, 0.12);
+  addM(s, new THREE.ConeGeometry(0.065, 0.12, 12), M.woolDark, 0.06, 0.88, 0.04, 0, 0.18);
+  cyl(s, M.obsidian, 0.008, 0.008, 0.66, -0.03, 0.48, -0.01, 6, -0.18);
+  g.add(makeContactShadow(0.30, 0.30, x, z, 0.14));
 }
 
-function bin(g, x, z) {
-  cyl(g, mat('bin', 0x4A4C4F, 0.45, 0.1), 0.09, 0.10, 0.28, x, 0.15, z, 14);
-  cyl(g, dark(), 0.095, 0.095, 0.02, x, 0.30, z, 14);
-  shadow(g, 0.26, 0.26, x, z, 0.14);
+function wasteBin(g, x, z) {
+  const M = getMaterials();
+  cyl(g, M.charcoal, 0.095, 0.082, 0.28, x, 0.14, z, 16);
+  cyl(g, M.brass, 0.097, 0.097, 0.016, x, 0.28, z, 16);
+  g.add(makeContactShadow(0.28, 0.28, x, z, 0.16));
 }
 
-function floorLamp(g, x, z) {
-  cyl(g, black(), 0.15, 0.16, 0.018, x, 0.009, z, 24);
-  cyl(g, black(), 0.011, 0.011, 1.3, x, 0.668, z, 10);
-  cyl(g, mat('fabric_light', 0xE2DFDA, 0.85), 0.16, 0.19, 0.26, x, 1.43, z, 28);
-  shadow(g, 0.4, 0.4, x, z, 0.16);
+function brassFloorLamp(g, x, z) {
+  const M = getMaterials();
+  cyl(g, M.travertine, 0.155, 0.165, 0.024, x, 0.012, z, 22);
+  cyl(g, M.brass, 0.012, 0.012, 1.32, x, 0.68, z, 10);
+  const shade = addM(g, new THREE.CylinderGeometry(0.15, 0.20, 0.28, 28, 1, true), M.lampShadeWarm, x, 1.44, z);
+  shade.userData.noShadow = true;
+  shade.userData.keep = true;
+  const bulb = addM(g, new THREE.SphereGeometry(0.052, 12, 10), M.lampBulbWarm, x, 1.41, z);
+  bulb.userData.noShadow = true;
+  bulb.userData.keep = true;
+  g.add(makeContactShadow(0.42, 0.42, x, z, 0.20));
+}
+
+function tableGlobeLamp(g, x, y, z) {
+  const M = getMaterials();
+  cyl(g, M.brass, 0.062, 0.070, 0.024, x, y + 0.012, z, 16);
+  cyl(g, M.brass, 0.016, 0.020, 0.09, x, y + 0.065, z, 12);
+  const globe = addM(g, new THREE.SphereGeometry(0.095, 16, 12), M.lampBulbWarm, x, y + 0.19, z);
+  globe.userData.noShadow = true;
+  globe.userData.keep = true;
 }
 
 function readingTable(g, x, z) {
-  const s = group(g, x, z, 0.08);
-  add(s, new THREE.CylinderGeometry(0.48, 0.48, 0.04, 32), oak(), 0, 0.72, 0);
-  cyl(s, dark(), 0.05, 0.06, 0.70, 0, 0.35, 0, 12);
-  cyl(s, dark(), 0.16, 0.16, 0.03, 0, 0.02, 0, 16);
-  // Lamp and a couple of books already open on the table.
-  cyl(s, dark(), 0.05, 0.06, 0.02, 0.18, 0.75, 0.10, 12);
-  cyl(s, dark(), 0.01, 0.01, 0.22, 0.18, 0.86, 0.10, 8);
-  add(s, new THREE.ConeGeometry(0.07, 0.07, 14, 1, true), mat('lamp_shade', 0xE8E0D4, 0.5), 0.18, 0.98, 0.10, 0, 0.3);
-  box(s, mat('book_read', 0x6B6762, 0.75), 0.18, 0.02, 0.24, -0.12, 0.75, -0.04, 0.3);
-  box(s, mat('paper', 0xF4F0E6, 0.85), 0.14, 0.006, 0.20, -0.10, 0.764, -0.02, 0.15);
-  shadow(g, 1.05, 1.05, x, z, 0.2);
+  const M = getMaterials();
+  const s = grp(g, x, z, 0.08);
+  cyl(s, M.walnut, 0.50, 0.50, 0.038, 0, 0.72, 0, 32);
+  cyl(s, M.obsidian, 0.045, 0.055, 0.69, 0, 0.35, 0, 14);
+  cyl(s, M.brass, 0.20, 0.22, 0.028, 0, 0.014, 0, 20);
+  // Classic brass & heritage green-glass banker's reading lamp
+  cyl(s, M.brass, 0.06, 0.068, 0.022, 0.19, 0.75, 0.10, 14);
+  cyl(s, M.brass, 0.010, 0.010, 0.24, 0.19, 0.87, 0.10, 8);
+  const greenGlass = new THREE.MeshStandardMaterial({ color: 0x2F6B48, emissive: 0x2F7848, emissiveIntensity: 0.45, roughness: 0.25 });
+  const hood = addM(s, new THREE.CylinderGeometry(0.055, 0.055, 0.17, 14, 1, false, 0, Math.PI), greenGlass, 0.19, 0.99, 0.09, 0, 0, Math.PI / 2);
+  hood.userData.keep = true;
+  const bulb = addM(s, new THREE.SphereGeometry(0.036, 10, 8), M.lampBulbWarm, 0.19, 0.96, 0.09);
+  bulb.userData.noShadow = true;
+  bulb.userData.keep = true;
+  // Open reference folios
+  box(s, bookMat(3), 0.20, 0.024, 0.26, -0.12, 0.752, -0.04, 0.28);
+  box(s, M.paperWarm, 0.16, 0.008, 0.22, -0.10, 0.768, -0.02, 0.16);
+  g.add(makeContactShadow(1.12, 1.12, x, z, 0.24));
 }
 
 function meetingNook(g, x, z) {
-  const s = group(g, x, z, -0.12);
-  box(s, oak(), 0.95, 0.04, 0.55, 0, 0.72, 0);
+  const M = getMaterials();
+  const s = grp(g, x, z, -0.12);
+  rbox(s, M.walnut, 0.98, 0.04, 0.58, 0, 0.72, 0, 0.014);
   for (const sx of [-1, 1]) {
-    cyl(s, dark(), 0.03, 0.03, 0.70, sx * 0.32, 0.35, 0.12, 10);
-    cyl(s, dark(), 0.03, 0.03, 0.70, sx * 0.32, 0.35, -0.12, 10);
+    cyl(s, M.obsidian, 0.022, 0.018, 0.70, sx * 0.34, 0.35, 0.16, 10);
+    cyl(s, M.obsidian, 0.022, 0.018, 0.70, sx * 0.34, 0.35, -0.16, 10);
+    cyl(s, M.brass, 0.019, 0.019, 0.03, sx * 0.34, 0.015, 0.16, 10);
+    cyl(s, M.brass, 0.019, 0.019, 0.03, sx * 0.34, 0.015, -0.16, 10);
   }
-  chair(s, -0.15, -0.52, 0.2);
-  chair(s, 0.22, 0.50, Math.PI - 0.25);
-  box(s, mat('notebook', 0x3D5A4C, 0.7), 0.14, 0.012, 0.20, 0.08, 0.746, 0.04, 0.18);
-  cyl(s, mat('mug_d', 0xC97B63, 0.4), 0.032, 0.028, 0.07, -0.22, 0.78, -0.06, 12);
-  shadow(g, 1.15, 0.75, x, z, 0.18);
+  leatherChair(s, -0.16, -0.54, 0.2);
+  leatherChair(s, 0.22, 0.52, Math.PI - 0.24);
+  rbox(s, M.oliveCabinet, 0.15, 0.014, 0.20, 0.10, 0.748, 0.04, 0.004, 0.18);
+  cyl(s, M.ceramicClay, 0.032, 0.028, 0.072, -0.22, 0.778, -0.06, 12);
+  cyl(s, M.ceramicCream, 0.032, 0.028, 0.072, -0.12, 0.778, 0.10, 12);
+  g.add(makeContactShadow(1.22, 0.85, x, z, 0.22));
 }
 
-function chair(g, x, z, yaw) {
-  const c = group(g, x, z, yaw);
-  box(c, graphite(), 0.46, 0.06, 0.44, 0, 0.43, 0.01);
-  box(c, graphite(), 0.44, 0.32, 0.05, 0, 0.72, -0.20);
+function leatherChair(g, x, z, yaw) {
+  const M = getMaterials();
+  const c = grp(g, x, z, yaw);
+  rbox(c, M.leather, 0.46, 0.065, 0.44, 0, 0.43, 0.01, 0.024);
+  rbox(c, M.leather, 0.44, 0.30, 0.055, 0, 0.71, -0.20, 0.024);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    cyl(c, black(), 0.011, 0.011, 0.40, sx * 0.18, 0.20, sz * 0.16, 8);
+    cyl(c, M.walnut, 0.015, 0.012, 0.40, sx * 0.18, 0.20, sz * 0.16, 8);
   }
 }
 
 function mediaConsole(g, x, z, yaw) {
-  const s = group(g, x, z, yaw);
-  sideboard(s, 0, 0, 1.15, 0.36, 0.50, 0, 2);
-  // A modest second screen on the console, not a neon wall.
-  box(s, black(), 0.62, 0.38, 0.04, 0, 0.82, -0.02);
+  const M = getMaterials();
+  const s = grp(g, x, z, yaw);
+  credenza(s, 0, 0, 1.24, 0.40, 0.54, 0, M.walnut, M.travertine, 2);
+  // Studio grading reference monitor
+  rbox(s, M.obsidian, 0.68, 0.42, 0.04, 0, 0.86, -0.02, 0.01);
+  cyl(s, M.obsidian, 0.03, 0.035, 0.12, 0, 0.60, -0.02, 10);
   const scr = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.56, 0.32),
-    new THREE.MeshStandardMaterial({ name: 'console_screen', color: 0x1A1D22, roughness: 0.35 }),
+    new THREE.PlaneGeometry(0.62, 0.36),
+    new THREE.MeshBasicMaterial({ map: editorialMonitorTex() }),
   );
-  scr.position.set(0, 0.82, -0.042);
+  scr.position.set(0, 0.86, -0.043);
   scr.rotation.y = Math.PI;
+  scr.userData.keep = true;
   s.add(scr);
-  s.position.set(x, 0, z);
-  s.rotation.y = yaw;
+  tableGlobeLamp(s, 0.46, 0.54, 0.04);
 }
 
 function pinBoard(g, x, z, yaw) {
-  const s = group(g, x, z, yaw);
-  box(s, oak(), 0.92, 0.72, 0.04, 0, 1.15, 0);
-  box(s, dark(), 0.04, 1.15, 0.04, -0.36, 0.58, 0);
-  box(s, dark(), 0.04, 1.15, 0.04, 0.36, 0.58, 0);
+  const M = getMaterials();
+  const s = grp(g, x, z, yaw);
+  rbox(s, M.walnut, 0.98, 0.76, 0.042, 0, 1.18, 0, 0.01);
+  cyl(s, M.obsidian, 0.016, 0.018, 1.18, -0.38, 0.59, 0, 10);
+  cyl(s, M.obsidian, 0.016, 0.018, 1.18, 0.38, 0.59, 0, 10);
+  rbox(s, M.obsidian, 0.05, 0.024, 0.38, -0.38, 0.012, 0, 0.006);
+  rbox(s, M.obsidian, 0.05, 0.024, 0.38, 0.38, 0.012, 0, 0.006);
+
   const board = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.86, 0.66),
-    new THREE.MeshBasicMaterial({ map: tex('cork', corkMap) }),
+    new THREE.PlaneGeometry(0.90, 0.68),
+    new THREE.MeshBasicMaterial({ map: corkMap() }),
   );
-  board.position.set(0, 1.15, 0.022);
+  board.position.set(0, 1.18, 0.023);
   board.userData.keep = true;
   s.add(board);
   const back = board.clone();
   back.rotation.y = Math.PI;
-  back.position.z = -0.022;
+  back.position.z = -0.023;
   back.userData.keep = true;
   s.add(back);
-  shadow(g, 0.95, 0.2, x, z, 0.16);
+  g.add(makeContactShadow(1.04, 0.44, x, z, 0.20));
 }
 
-function frame(g, x, y, z, yaw, w, h, seed) {
-  const s = group(g, x, z, yaw);
-  s.position.y = 0;
-  box(s, oak(), w + 0.04, h + 0.04, 0.03, 0, y, 0);
+function framedPrint(g, x, y, z, yaw, w, h, seed) {
+  const M = getMaterials();
+  const s = grp(g, x, z, yaw);
+  rbox(s, M.walnut, w + 0.05, h + 0.05, 0.032, 0, y, 0, 0.006);
   const art = new THREE.Mesh(
     new THREE.PlaneGeometry(w, h),
-    new THREE.MeshBasicMaterial({ map: tex(`art_${seed}`, () => artMap(seed)) }),
+    new THREE.MeshBasicMaterial({ map: artMap(seed) }),
   );
-  art.position.set(0, y, 0.016);
+  art.position.set(0, y, 0.018);
   art.userData.keep = true;
   s.add(art);
 }
 
-function plant(g, x, z, scale, seed) {
-  const rnd = mulberry(seed);
-  const potMats = [mat('pot', 0xF1EFEB, 0.58), mat('pot_clay', 0xC4A484, 0.7), mat('pot_sage', 0x8A9A86, 0.65)];
-  const leafMats = [mat('leaf', 0x3F7A48, 0.72), mat('leaf_deep', 0x2E5A38, 0.74), mat('leaf_lime', 0x5B8F4E, 0.7)];
-  const pot = potMats[seed % 3], leaf = leafMats[(seed + 1) % 3];
-  const ph = 0.16 * scale, pr = 0.09 * scale;
-  cyl(g, pot, pr, pr * 0.88, ph, x, ph / 2, z, 12);
-  const kind = seed % 3;
-  if (kind === 0) {
-    cyl(g, leaf, 0.16 * scale, 0.03 * scale, 0.32 * scale, x, ph + 0.16 * scale, z, 8);
-    cyl(g, leafMats[(seed + 2) % 3], 0.10 * scale, 0.02 * scale, 0.22 * scale, x + 0.04 * scale, ph + 0.16 * scale, z - 0.03 * scale, 7);
-  } else if (kind === 1) {
-    for (let i = 0; i < 4; i++) {
-      const a = i * 1.7 + rnd();
-      const dx = Math.cos(a) * 0.05 * scale, dz = Math.sin(a) * 0.05 * scale;
-      const h = (0.28 + rnd() * 0.18) * scale;
-      cyl(g, leaf, 0.012 * scale, 0.03 * scale, h, x + dx, ph + h / 2, z + dz, 6, (rnd() - 0.5) * 0.3);
-    }
-  } else {
-    cyl(g, leaf, 0.14 * scale, 0.04 * scale, 0.22 * scale, x, ph + 0.14 * scale, z, 8);
-    for (const [dx, dz] of [[0.05, 0.03], [-0.04, 0.02], [0.01, -0.05]]) {
-      cyl(g, leafMats[seed % 3], 0.07 * scale, 0.015 * scale, 0.16 * scale, x + dx * scale, ph + 0.14 * scale, z + dz * scale, 7);
-    }
-  }
-  shadow(g, 0.28 * scale + 0.15, 0.28 * scale + 0.15, x, z, 0.14);
+function ceramicVaseGroup(g, x, y, z) {
+  const M = getMaterials();
+  const v1 = new THREE.LatheGeometry([[0, 0], [0.05, 0], [0.07, 0.07], [0.058, 0.16], [0.03, 0.23], [0, 0.23]].map(([rx, ry]) => new THREE.Vector2(rx, ry)), 18);
+  const v2 = new THREE.LatheGeometry([[0, 0], [0.04, 0], [0.056, 0.05], [0.042, 0.12], [0.026, 0.15], [0, 0.15]].map(([rx, ry]) => new THREE.Vector2(rx, ry)), 16);
+  addM(g, v1, M.ceramicCream, x, y, z);
+  addM(g, v2, M.ceramicClay, x + 0.14, y, z + 0.04);
+}
+
+function brassGlobeAccent(g, x, y, z) {
+  const M = getMaterials();
+  cyl(g, M.walnut, 0.06, 0.07, 0.025, x, y + 0.012, z, 14);
+  cyl(g, M.brass, 0.01, 0.01, 0.10, x, y + 0.06, z, 8);
+  addM(g, new THREE.SphereGeometry(0.095, 16, 12), M.creamCabinet, x, y + 0.19, z);
+  const ring = addM(g, new THREE.TorusGeometry(0.112, 0.007, 8, 22, Math.PI * 1.2), M.brass, x, y + 0.19, z, 0, 0, -0.35);
+  ring.rotation.y = 0.5;
 }
 
 function sofaTableItems(g) {
-  const x = 5.30, z = 2.40, y = 0.385;
-  box(g, mat('book_read', 0x6B6762, 0.75), 0.18, 0.02, 0.24, x - 0.18, y + 0.012, z + 0.08, 0.25);
-  box(g, mat('book_2', 0xBCA680, 0.75), 0.16, 0.016, 0.22, x - 0.16, y + 0.032, z + 0.06, 0.4);
-  cyl(g, mat('tray', 0xD9D2C5, 0.55), 0.09, 0.08, 0.02, x + 0.16, y + 0.012, z - 0.08, 16);
-  cyl(g, mat('mug', 0xF6F5F2, 0.4), 0.032, 0.028, 0.07, x + 0.16, y + 0.05, z - 0.08, 12);
-  box(g, mat('paper', 0xF4F0E6, 0.85), 0.14, 0.006, 0.18, x + 0.02, y + 0.005, z + 0.16, -0.3);
+  const M = getMaterials();
+  const x = 5.30, z = 2.40, y = 0.388;
+  box(g, bookMat(3), 0.20, 0.022, 0.26, x - 0.18, y + 0.011, z + 0.08, 0.25);
+  box(g, bookMat(5), 0.17, 0.018, 0.23, x - 0.16, y + 0.031, z + 0.06, 0.40);
+  cyl(g, M.walnut, 0.11, 0.10, 0.018, x + 0.17, y + 0.009, z - 0.08, 18);
+  cyl(g, M.ceramicCream, 0.032, 0.028, 0.068, x + 0.14, y + 0.048, z - 0.09, 14);
+  cyl(g, M.ceramicSage, 0.030, 0.026, 0.064, x + 0.22, y + 0.046, z - 0.05, 14);
+  // Small stoneware sculptural bowl
+  cyl(g, M.ceramicClay, 0.068, 0.045, 0.038, x + 0.02, y + 0.019, z + 0.17, 16);
 }
 
 function cloneArmchair(open, g, x, z, yaw) {
@@ -536,213 +695,174 @@ function cloneArmchair(open, g, x, z, yaw) {
   a.position.set(x, 0, z);
   a.rotation.set(0, yaw, 0);
   g.add(a);
-  shadow(g, 0.95, 0.9, x, z, 0.2);
+  g.add(makeContactShadow(1.05, 1.0, x, z, 0.24));
 }
 
-function group(parent, x, z, yaw) {
-  const g = new THREE.Group();
-  g.position.set(x, 0, z);
-  g.rotation.y = yaw;
-  parent.add(g);
-  return g;
-}
-
-function rug(g, spec) {
-  const cx = (spec.x0 + spec.x1) / 2, cz = (spec.z0 + spec.z1) / 2;
-  const w = spec.x1 - spec.x0, d = spec.z1 - spec.z0;
-  const map = rugMap(spec);
-  const matR = new THREE.MeshBasicMaterial({ name: `style_rug_${spec.name}`, map, transparent: true, depthWrite: false });
-  const m = add(g, new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), matR, cx, RUG_H, cz);
-  m.userData.bakedName = `style_rug_${spec.name}`;
-  m.userData.keep = true;
-  m.renderOrder = -1;
-  // A thin felt edge so the rug has a bit of thickness.
-  const edge = mat(`rug_edge_${spec.name}`, 0x8A7A68, 1, 0);
-  const t = 0.012;
-  box(g, edge, w, t, t, cx, t / 2, spec.z0);
-  box(g, edge, w, t, t, cx, t / 2, spec.z1);
-  box(g, edge, t, t, d, spec.x0, t / 2, cz);
-  box(g, edge, t, t, d, spec.x1, t / 2, cz);
-}
-
-function rugMap(spec) {
-  const ppm = 96;
-  const W = Math.max(16, Math.round((spec.x1 - spec.x0) * ppm));
-  const H = Math.max(16, Math.round((spec.z1 - spec.z0) * ppm));
-  const c = document.createElement('canvas');
-  c.width = W; c.height = H;
-  const g = c.getContext('2d');
-  g.fillStyle = spec.color;
-  g.fillRect(0, 0, W, H);
-  const img = g.getImageData(0, 0, W, H), data = img.data, rnd = mulberry(hash(spec.name));
-  for (let y = 0, i = 0; y < H; y++) {
-    for (let x = 0; x < W; x++, i += 4) {
-      const weave = ((x & 1) ? 5 : -3) + ((y & 1) ? -2 : 4);
-      const v = weave + (rnd() - 0.5) * 7;
-      data[i] += v; data[i + 1] += v; data[i + 2] += v;
-      // Rounded-rect alpha so the rug is not a sharp rectangle.
-      const u = x / (W - 1), vv = y / (H - 1);
-      const px = Math.abs(u - 0.5) * 2, pz = Math.abs(vv - 0.5) * 2;
-      const r = 0.06;
-      let a = 1;
-      const ex = (px - (1 - r)) / r, ez = (pz - (1 - r)) / r;
-      if (ex > 0 && ez > 0) a = Math.max(0, 1 - Math.hypot(ex, ez));
-      else if (ex > 0) a = Math.max(0, 1 - ex);
-      else if (ez > 0) a = Math.max(0, 1 - ez);
-      data[i + 3] = Math.round(a * 255);
-    }
-  }
-  g.putImageData(img, 0, 0);
-  g.strokeStyle = 'rgba(0,0,0,0.08)';
-  g.lineWidth = 2;
-  const inset = 0.16 * ppm;
-  roundRectPath(g, inset, inset, W - inset * 2, H - inset * 2, 8);
-  g.stroke();
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
-  return t;
-}
+// =====================================================================
+// Editorial Canvas Artwork (Chinese copy, zero English lorem, warm tones)
+// =====================================================================
 
 function corkMap() {
+  if (ART_TEX.has('cork')) return ART_TEX.get('cork');
   const W = 512, H = 384;
   const c = document.createElement('canvas');
   c.width = W; c.height = H;
   const g = c.getContext('2d');
-  g.fillStyle = '#C9A678';
+  g.fillStyle = '#C9B395';
   g.fillRect(0, 0, W, H);
   const rnd = mulberry(77);
   const img = g.getImageData(0, 0, W, H), d = img.data;
   for (let i = 0; i < d.length; i += 4) {
-    const v = (rnd() - 0.5) * 28;
-    d[i] += v; d[i + 1] += v * 0.85; d[i + 2] += v * 0.55;
+    const v = (rnd() - 0.5) * 20;
+    d[i] += v; d[i + 1] += v * 0.92; d[i + 2] += v * 0.78;
   }
   g.putImageData(img, 0, 0);
-  // Paper scraps, no readable Latin text. One small 选题 label.
-  const scraps = [
-    ['#F4F0E6', 40, 50, 90, 70, -8],
-    ['#E8D5C4', 160, 40, 80, 64, 6],
-    ['#DCE4D4', 300, 80, 100, 70, -4],
-    ['#F0E4C8', 70, 180, 110, 80, 10],
-    ['#E6D8D0', 250, 200, 95, 75, -12],
-    ['#D4C8B8', 380, 160, 70, 90, 5],
+
+  // Curated editorial layout cards & photographic color swatches
+  const cards = [
+    ['#F6F1E8', 34, 62, 108, 124, -4, '#B97C5E', '选题'],
+    ['#EAE2D5', 166, 56, 126, 92, 3, '#6F826C', '封面'],
+    ['#F3ECE0', 318, 64, 152, 114, -2, '#536476', '排版'],
+    ['#EFE6D8', 54, 212, 146, 112, 5, '#C49A62', '热点'],
+    ['#F4EFE6', 228, 184, 112, 134, -6, '#845D49', '图文'],
+    ['#E8DEC8', 362, 206, 114, 118, 4, '#5E6B59', '复盘'],
   ];
-  for (const [col, x, y, w, h, rot] of scraps) {
+  for (const [bg, x, y, w, h, rot, sw, label] of cards) {
     g.save();
     g.translate(x + w / 2, y + h / 2);
-    g.rotate(rot * Math.PI / 180);
-    g.fillStyle = col;
+    g.rotate((rot * Math.PI) / 180);
+    g.shadowColor = 'rgba(30,22,14,0.22)';
+    g.shadowBlur = 10;
+    g.shadowOffsetY = 4;
+    g.fillStyle = bg;
     g.fillRect(-w / 2, -h / 2, w, h);
-    g.strokeStyle = 'rgba(0,0,0,0.08)';
-    g.strokeRect(-w / 2, -h / 2, w, h);
+    g.shadowColor = 'transparent';
+    g.fillStyle = sw;
+    g.fillRect(-w / 2 + 10, -h / 2 + 10, w - 20, h * 0.46);
+    g.fillStyle = '#332E29';
+    g.font = '700 20px "Noto Sans SC", sans-serif';
+    g.textAlign = 'left';
+    g.fillText(label, -w / 2 + 12, h * 0.24);
+    g.fillStyle = 'rgba(60,52,44,0.28)';
+    g.fillRect(-w / 2 + 12, h * 0.34, w * 0.55, 4);
     g.restore();
-  }
-  g.fillStyle = '#2A2724';
-  g.font = '700 36px "Noto Sans SC", sans-serif';
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.fillText('选题', 256, 40);
-  const pins = [[70, 55], [195, 48], [345, 90], [120, 190], [290, 210], [410, 170]];
-  for (const [x, y] of pins) {
-    g.fillStyle = ['#C45C4A', '#4A6A8A', '#C4A24A', '#5A7A5A'][Math.floor(rnd() * 4)];
+    // Brass pushpin
+    g.fillStyle = '#C29B56';
     g.beginPath();
-    g.arc(x, y, 5, 0, Math.PI * 2);
+    g.arc(x + w / 2, y + 8, 5, 0, Math.PI * 2);
     g.fill();
   }
+  g.fillStyle = '#2B2520';
+  g.font = '700 28px "Noto Sans SC", sans-serif';
+  g.textAlign = 'center';
+  g.fillText('本周内容选题板', 256, 34);
+
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  ART_TEX.set('cork', t);
+  return t;
+}
+
+function editorialMonitorTex() {
+  if (ART_TEX.has('mon')) return ART_TEX.get('mon');
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 300;
+  const g = c.getContext('2d');
+  g.fillStyle = '#181716';
+  g.fillRect(0, 0, 512, 300);
+  // Subtle editorial layout preview (warm photography spread + timeline)
+  g.fillStyle = '#262422';
+  g.fillRect(16, 16, 320, 200);
+  const grad = g.createLinearGradient(28, 28, 320, 200);
+  grad.addColorStop(0, '#B98E6B');
+  grad.addColorStop(1, '#4B574C');
+  g.fillStyle = grad;
+  g.fillRect(28, 28, 148, 176);
+  g.fillStyle = '#EFE8DC';
+  g.fillRect(190, 28, 134, 176);
+  g.fillStyle = '#2A2622';
+  g.fillRect(204, 48, 86, 12);
+  g.fillStyle = '#9A9086';
+  g.fillRect(204, 74, 102, 6);
+  g.fillRect(204, 88, 92, 6);
+  g.fillRect(204, 102, 78, 6);
+  // Right sidebar swatches
+  g.fillStyle = '#22201E';
+  g.fillRect(350, 16, 146, 200);
+  ['#C89F7A', '#839481', '#B57B63', '#5C6778'].forEach((col, i) => {
+    g.fillStyle = col;
+    g.fillRect(366, 32 + i * 42, 114, 28);
+  });
+  // Bottom editing timeline strip
+  g.fillStyle = '#22201E';
+  g.fillRect(16, 230, 480, 54);
+  g.fillStyle = '#8FA08A';
+  g.fillRect(30, 244, 140, 12);
+  g.fillStyle = '#C89B62';
+  g.fillRect(180, 244, 110, 12);
+  g.fillStyle = '#6E7F91';
+  g.fillRect(60, 264, 210, 10);
+
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  ART_TEX.set('mon', t);
   return t;
 }
 
 function artMap(seed) {
+  const key = `art_${seed}`;
+  if (ART_TEX.has(key)) return ART_TEX.get(key);
   const S = 256;
   const c = document.createElement('canvas');
   c.width = c.height = S;
   const g = c.getContext('2d');
-  const rnd = mulberry(90 + seed * 17);
+  const rnd = mulberry(90 + seed * 31);
+  // Archival gallery matte border
+  g.fillStyle = '#F2ECE1';
+  g.fillRect(0, 0, S, S);
+  const pad = 22;
   const palettes = [
-    ['#EDE6DA', '#C9A57C', '#8A9A86', '#6B6762'],
-    ['#E8E4DC', '#8E9DB1', '#C79F89', '#ABA294'],
-    ['#F2EEE6', '#9CAA93', '#CDB27F', '#5A5A58'],
+    ['#E8DFD1', '#B88462', '#6C7D67', '#3E3A35'],
+    ['#E5DDD0', '#6B7E8C', '#C09678', '#4A4640'],
+    ['#ECE4D7', '#7F8F77', '#C39E68', '#3F3C38'],
+    ['#E9E1D3', '#8D5F49', '#5A6B5C', '#34302C'],
   ];
   const pal = palettes[seed % palettes.length];
   g.fillStyle = pal[0];
-  g.fillRect(0, 0, S, S);
-  for (let i = 0; i < 5; i++) {
-    g.fillStyle = pal[1 + (i % (pal.length - 1))];
-    g.globalAlpha = 0.35 + rnd() * 0.35;
-    const w = 40 + rnd() * 140, h = 30 + rnd() * 120;
+  g.fillRect(pad, pad, S - pad * 2, S - pad * 2);
+
+  // Subtle architectural / botanical print composition
+  g.save();
+  g.beginPath();
+  g.rect(pad, pad, S - pad * 2, S - pad * 2);
+  g.clip();
+  for (let i = 0; i < 4; i++) {
+    g.fillStyle = pal[1 + (i % 3)];
+    g.globalAlpha = 0.45 + rnd() * 0.35;
     g.beginPath();
-    g.ellipse(rnd() * S, rnd() * S, w, h, rnd() * Math.PI, 0, Math.PI * 2);
+    g.arc(pad + rnd() * (S - pad * 2), pad + rnd() * (S - pad * 2), 28 + rnd() * 68, 0, Math.PI * 2);
     g.fill();
   }
-  g.globalAlpha = 1;
+  g.globalAlpha = 0.72;
+  g.strokeStyle = pal[3];
+  g.lineWidth = 2.5;
+  g.beginPath();
+  g.moveTo(pad + 26, S - pad - 24);
+  g.bezierCurveTo(S * 0.42, S * 0.56, S * 0.62, S * 0.42, S - pad - 28, pad + 32);
+  g.stroke();
+  g.restore();
+
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
+  ART_TEX.set(key, t);
   return t;
 }
 
-function woodMap() {
-  const s = 512, c = document.createElement('canvas');
-  c.width = c.height = s;
-  const g = c.getContext('2d');
-  g.fillStyle = '#C9A57C';
-  g.fillRect(0, 0, s, s);
-  const rnd = mulberry(42);
-  for (let i = 0; i < 80; i++) {
-    const x = rnd() * s, w = 2 + rnd() * 16;
-    g.fillStyle = rnd() < 0.5 ? `rgba(90,55,25,${0.04 + rnd() * 0.07})` : `rgba(255,230,190,${0.04 + rnd() * 0.06})`;
-    g.beginPath();
-    g.ellipse(x, s / 2, w, s * 0.85, (rnd() - 0.5) * 0.08, 0, Math.PI * 2);
-    g.fill();
-  }
-  const img = g.getImageData(0, 0, s, s), d = img.data;
-  for (let i = 0; i < d.length; i += 4) {
-    const v = (rnd() - 0.5) * 10;
-    d[i] += v; d[i + 1] += v * 0.9; d[i + 2] += v * 0.7;
-  }
-  g.putImageData(img, 0, 0);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.anisotropy = 8;
-  t.repeat.set(2, 1);
-  return t;
-}
-
-function fabricMap() {
-  const s = 128, c = document.createElement('canvas');
-  c.width = c.height = s;
-  const g = c.getContext('2d');
-  g.fillStyle = '#E8E4DC';
-  g.fillRect(0, 0, s, s);
-  const img = g.getImageData(0, 0, s, s), d = img.data, rnd = mulberry(9);
-  for (let y = 0, i = 0; y < s; y++) for (let x = 0; x < s; x++, i += 4) {
-    const v = ((x & 1) ? 6 : -3) + ((y & 1) ? -3 : 5) + (rnd() - 0.5) * 8;
-    d[i] += v; d[i + 1] += v; d[i + 2] += v;
-  }
-  g.putImageData(img, 0, 0);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.repeat.set(3, 3);
-  return t;
-}
-
-function contactMap() {
-  const s = 128, c = document.createElement('canvas');
-  c.width = c.height = s;
-  const g = c.getContext('2d');
-  const grd = g.createRadialGradient(s / 2, s / 2, s * 0.08, s / 2, s / 2, s * 0.5);
-  grd.addColorStop(0, 'rgba(30,24,18,1)');
-  grd.addColorStop(0.45, 'rgba(30,24,18,0.45)');
-  grd.addColorStop(1, 'rgba(30,24,18,0)');
-  g.fillStyle = grd;
-  g.fillRect(0, 0, s, s);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
+// =====================================================================
+// Static Mesh Batching (keeps draw calls low while preserving flags)
+// =====================================================================
 
 function flatten(src, name) {
   const out = new THREE.Group();
@@ -751,7 +871,7 @@ function flatten(src, name) {
   const buckets = new Map(), keep = [];
   src.traverse((o) => {
     if (!o.isMesh) return;
-    if (o.userData.keep) { keep.push(o); return; }
+    if (o.userData.keep || o.userData.floorSurface || o.userData.noShadow) { keep.push(o); return; }
     if (!buckets.has(o.material)) buckets.set(o.material, []);
     buckets.get(o.material).push([o.geometry, o.matrixWorld.clone()]);
   });
@@ -790,24 +910,4 @@ function merge(parts) {
   if (uv) out.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   out.computeBoundingSphere();
   return out;
-}
-
-function roundRectPath(g, x, y, w, h, r) {
-  g.beginPath();
-  g.moveTo(x + r, y);
-  g.arcTo(x + w, y, x + w, y + h, r);
-  g.arcTo(x + w, y + h, x, y + h, r);
-  g.arcTo(x, y + h, x, y, r);
-  g.arcTo(x, y, x + w, y, r);
-  g.closePath();
-}
-
-function hash(s) {
-  let h = 2166136261;
-  for (const ch of String(s)) { h ^= ch.codePointAt(0); h = Math.imul(h, 16777619); }
-  return h >>> 0;
-}
-
-function mulberry(a) {
-  return () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }

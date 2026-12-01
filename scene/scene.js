@@ -3,7 +3,6 @@
 import * as THREE from 'three';
 import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { loadOfficeAssets } from './office.js';
 import { Building } from './building.js';
 import { createDaylight } from './daylight.js';
@@ -102,8 +101,10 @@ export function initScene(el, cbs = {}) {
 
   scene = new THREE.Scene();
   const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.55;
+  const envScene = buildArchitecturalEnv();
+  scene.environment = pmrem.fromScene(envScene, 0.04).texture;
+  scene.environmentIntensity = 0.58;
+  pmrem.dispose();
 
   daylight = createDaylight({ scene, renderer });
   document.documentElement.dataset.sky = 'studio';        // white backdrop at every hour: the UI stays on light glass (web/styles.css)
@@ -617,8 +618,36 @@ function frame(t) {
   stepEffects(dt);
 
   if (post) {
+    post.setMood(daylight.night, daylight.golden);
     focusV.set(0, (building ? building.cabinY.x : 0) + 0.7, 0).project(camera);
     post.render(clamp(focusV.y * 0.5 + 0.5, 0, 1), dt, clamp(1.5 / camera.zoom, 0.25, 1));
   } else renderer.render(scene, camera);
   if (!WALLPAPER || WALLPAPER_TAGS) labels.render(scene, camera);
+}
+
+// Warm architectural studio reflection rig for PMREM: strong warm-daylight window bank on -Z,
+// cool sky skylight overhead, warm oak bounce floor, and dark studio baffles for crisp metallic reflections.
+function buildArchitecturalEnv() {
+  const s = new THREE.Scene();
+  s.background = new THREE.Color(0x2A2724);
+  const panel = (color, intensity, w, h, pos, rot) => {
+    const m = new THREE.Mesh(
+      new THREE.PlaneGeometry(w, h),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(intensity), side: THREE.DoubleSide }),
+    );
+    m.position.set(...pos);
+    m.rotation.set(...rot);
+    s.add(m);
+  };
+  // Tall sunlit window bank behind the curtain wall (-Z)
+  panel(0xFFF0D6, 6.2, 18, 9, [0, 5.5, -12], [0, 0, 0]);
+  // Soft warm upper skylight diffuser
+  panel(0xF3ECE2, 2.4, 16, 12, [-1, 13, -1], [Math.PI / 2, 0, 0]);
+  // Cool sky fill from camera side (+X, +Z) so dark metals catch a subtle cool edge
+  panel(0xC6D9F2, 1.9, 14, 8, [12, 4.5, 10], [0, -Math.PI * 0.75, 0]);
+  // Warm amber practical bounce strip on the left gallery side (-X)
+  panel(0xFFD6A0, 2.6, 12, 5, [-12, 3.8, 0], [0, Math.PI / 2, 0]);
+  // Warm timber floor bounce below
+  panel(0x7A5E44, 1.1, 22, 22, [0, -6, 0], [-Math.PI / 2, 0, 0]);
+  return s;
 }

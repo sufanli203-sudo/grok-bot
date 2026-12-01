@@ -3,9 +3,12 @@
 // load fails, a procedural placeholder that follows the same contract is built in code.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { buildFloorStyles } from './floorstyle.js';
+import { installArchitecture } from './architecture.js';
 import { installWorkstations } from './workstations.js';
 import { installSetDress } from './setdress.js';
+import { getMaterials, buildBotanicalPlant } from './materials.js';
 
 export const DESK_COUNT = 20;
 export const LOUNGE_COUNT = 6;
@@ -55,14 +58,18 @@ export async function loadOfficeAssets(baseUrl) {
   return finish(templates, spots, ph ? ph.nightMaps : new Map(), glb ? (missing.length ? 'glb+placeholder' : 'glb') : 'placeholder');
 }
 
-// Per-floor accent + lounge corners (floorstyle.js) are added to the template here, after the spots are read. They need
-// the GLB lounge; the placeholder floor keeps one look (style = null).
+// Per-floor accent + lounge corners (floorstyle.js), architecture, workstations and set dressing.
 function finish(templates, spots, nightMaps, source) {
   let style = null;
   try {
     if (new URLSearchParams(location.search).get('floorstyle') !== '0') style = buildFloorStyles(templates.floor_open, spots.lounges);   // test switch: ?floorstyle=0
   } catch (err) {
     console.warn('[office] floor styles skipped:', err.message);
+  }
+  try {
+    installArchitecture(templates.floor_open);
+  } catch (err) {
+    console.warn('[office] architecture skipped:', err.message);
   }
   try {
     installWorkstations(templates.floor_open, spots);
@@ -77,21 +84,70 @@ function finish(templates, spots, nightMaps, source) {
   return { templates, spots, nightMaps, source, style };
 }
 
-// Baked surfaces are unlit: day lightmap as a basic material (night map is mixed in by the instance patch).
+// Baked surfaces stay unlit (for fallback/legacy compatibility), while all lit GLB materials get upgraded
+// with richer tactile PBR wood/fabric/stone/metal maps so official GLB pieces blend seamlessly with the overhaul.
 function prepareGlbMaterials(root) {
   const done = new Map();
+  const upgraded = new Set();
+  const P = getMaterials();
+
   root.traverse((o) => {
     if (!o.isMesh) return;
     const baked = bakedName(o);
-    if (!baked) return;
-    o.userData.bakedName = baked;
-    const src = o.material;
-    if (!done.has(src)) {
-      const map = src.map || src.emissiveMap || src.lightMap || null;
-      if (map) map.colorSpace = THREE.SRGBColorSpace;
-      done.set(src, new THREE.MeshBasicMaterial({ map, color: map ? 0xffffff : src.color, name: src.name }));
+    if (baked) {
+      o.userData.bakedName = baked;
+      const src = o.material;
+      if (!done.has(src)) {
+        const map = src.map || src.emissiveMap || src.lightMap || null;
+        if (map) map.colorSpace = THREE.SRGBColorSpace;
+        done.set(src, new THREE.MeshBasicMaterial({ map, color: map ? 0xffffff : src.color, name: src.name }));
+      }
+      o.material = done.get(src);
+      return;
     }
-    o.material = done.get(src);
+
+    const list = Array.isArray(o.material) ? o.material : [o.material];
+    for (const m of list) {
+      if (!m || upgraded.has(m) || !m.isMeshStandardMaterial) continue;
+      upgraded.add(m);
+      const n = (m.name || '').toLowerCase();
+      if (n === 'oak' || n.includes('wood')) {
+        if (!m.map) m.map = P.oak.map;
+        m.bumpMap = P.oak.bumpMap;
+        m.bumpScale = 0.008;
+        m.roughness = 0.46;
+        m.metalness = 0.02;
+        m.color.setHex(0xE8D8C6);
+      } else if (n === 'fabric_warm' || n === 'fabric_light' || n.includes('sofa') || n.includes('fabric')) {
+        m.bumpMap = P.boucle.bumpMap;
+        m.bumpScale = 0.014;
+        m.roughness = 0.92;
+        m.metalness = 0.0;
+        if (n === 'fabric_warm') m.color.setHex(0xD8D0C4);
+      } else if (n === 'graphite' || n.includes('armchair')) {
+        m.bumpMap = P.woolDark.bumpMap;
+        m.bumpScale = 0.012;
+        m.roughness = 0.84;
+        m.metalness = 0.02;
+        m.color.setHex(0x47433E);
+      } else if (n === 'black' || n.includes('metal') || n.includes('frame')) {
+        m.color.setHex(0x232220);
+        m.roughness = 0.38;
+        m.metalness = 0.65;
+      } else if (n === 'bar_white' || n === 'pot_white' || n.includes('white') || n.includes('concrete') || n.includes('slab')) {
+        m.color.setHex(0xE3DCD0);
+        m.roughness = 0.64;
+        m.metalness = 0.02;
+      } else if (n.includes('leaf') || n.includes('foliage') || n.includes('tree')) {
+        m.color.lerp(new THREE.Color(0x3B5336), 0.55);
+        m.roughness = 0.58;
+        m.metalness = 0.02;
+      } else if (n === 'glass_pane') {
+        m.roughness = 0.08;
+        m.metalness = 0.08;
+      }
+      m.needsUpdate = true;
+    }
   });
 }
 
@@ -166,16 +222,27 @@ function canvasTex(w, h, draw) {
 }
 
 function buildPlaceholder() {
+  const P = getMaterials();
   const M = {
-    white: stdMat(0xF4F3F0, 0.8), oak: stdMat(0xC9A57C, 0.6), black: stdMat(0x1C1C1E, 0.45, 0.3),
-    fabric: stdMat(0xDAD6CF, 1), laptop: stdMat(0xC9CCD0, 0.35, 0.75),
-    sofa: stdMat(0xCDC9C1, 0.95), armchair: stdMat(0x3A3A3E, 0.8), pot: stdMat(0xF6F5F2, 0.55),
-    leaf1: stdMat(0x3C7B47, 0.75), leaf2: stdMat(0x5A9A58, 0.75), leaf3: stdMat(0x2F6A3E, 0.75), trunk: stdMat(0x6B4F3A, 0.8),
-    mug: stdMat(0xFFFFFF, 0.4), counter: stdMat(0xEAE7E1, 0.6),
-    glass: new THREE.MeshStandardMaterial({ color: 0xD6E4EE, roughness: 0.05, transparent: true, opacity: 0.14, side: THREE.DoubleSide, depthWrite: false }),
-    shaftGlass: new THREE.MeshStandardMaterial({ color: 0xD6E4EE, roughness: 0.05, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }),
+    white: stdMat(0xDFD8CC, 0.72, 0.02, 'bar_white'),
+    oak: P.oak.clone(),
+    black: stdMat(0x232220, 0.38, 0.62, 'black'),
+    fabric: P.boucle.clone(),
+    laptop: P.aluminum.clone(),
+    sofa: P.boucle.clone(),
+    armchair: P.woolDark.clone(),
+    pot: P.ceramicCream.clone(),
+    leaf1: P.leafDeep, leaf2: P.leafMid, leaf3: P.leafOlive, trunk: P.stemWood,
+    mug: P.ceramicCream, counter: P.travertine.clone(),
+    glass: new THREE.MeshStandardMaterial({ name: 'glass_pane', color: 0xBDD4E6, roughness: 0.06, metalness: 0.08, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false }),
+    shaftGlass: new THREE.MeshStandardMaterial({ color: 0xC6D8E4, roughness: 0.06, metalness: 0.1, transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false }),
   };
-  const lampMat = () => new THREE.MeshStandardMaterial({ name: 'night_lamp', color: 0x2A2724, emissive: 0xFFC070, emissiveIntensity: 0, roughness: 0.5 });
+  M.oak.name = 'oak';
+  M.fabric.name = 'fabric_warm';
+  M.sofa.name = 'fabric_light';
+  M.armchair.name = 'graphite';
+  M.pot.name = 'pot_white';
+  const lampMat = () => new THREE.MeshStandardMaterial({ name: 'night_lamp', color: 0x2A2724, emissive: 0xFFC070, emissiveIntensity: 0, roughness: 0.45 });
   const screenMat = () => new THREE.MeshStandardMaterial({ name: 'night_screen', color: 0x14171B, emissive: 0x9FD0FF, emissiveIntensity: 0, roughness: 0.3 });
 
   const nightMaps = new Map();
@@ -223,20 +290,25 @@ function buildPlaceholder() {
   mkWallQuad('task_board', 3.0, 1.5, 0.1, 1.45);
   for (const [w, h, z, y] of [[2.68, 1.54, -4.3, 1.5], [3.08, 1.58, 0.1, 1.45]]) addBox(open, M.black, 0.03, h, w, -7.985, y, z);
 
-  // two long oak communal tables, 5 poufs per side
+  // two long oak communal tables (grouped & named so workstations.js hides them cleanly)
   const lap = [];
+  const poufsGrp = new THREE.Group(); poufsGrp.name = 'poufs'; open.add(poufsGrp);
+  const laptopsGrp = new THREE.Group(); laptopsGrp.name = 'laptops'; open.add(laptopsGrp);
+  const mugsGrp = new THREE.Group(); mugsGrp.name = 'mugs'; open.add(mugsGrp);
   for (let t = 0; t < 2; t++) {
     const z0 = TABLE_Z[t];
-    addBox(open, M.oak, TABLE_LEN, 0.05, TABLE_W, TABLE_X, 0.725, z0);
-    for (const lx of [-4.1, -1.4, 1.4, 4.1]) for (const s of [-1, 1]) addBox(open, M.black, 0.05, 0.7, 0.05, TABLE_X + lx, 0.35, z0 + s * 0.48);
-    for (const lx of [-4.1, 4.1]) addBox(open, M.black, 0.04, 0.04, 0.96, TABLE_X + lx, 0.1, z0);
+    const tGrp = new THREE.Group();
+    tGrp.name = `table_${t + 1}`;
+    open.add(tGrp);
+    addBox(tGrp, M.oak, TABLE_LEN, 0.05, TABLE_W, TABLE_X, 0.725, z0);
+    for (const lx of [-4.1, -1.4, 1.4, 4.1]) for (const s of [-1, 1]) addBox(tGrp, M.black, 0.05, 0.7, 0.05, TABLE_X + lx, 0.35, z0 + s * 0.48);
+    for (const lx of [-4.1, 4.1]) addBox(tGrp, M.black, 0.04, 0.04, 0.96, TABLE_X + lx, 0.1, z0);
     for (let i = 0; i < 10; i++) {
       const n = t * 10 + i + 1;
       const pair = Math.floor(i / 2), far = i % 2 === 0;
       const x = PAIR_X[pair], sz = far ? -1 : 1;
-      addCyl(open, M.fabric, 0.26, 0.29, SEAT_Y, x, SEAT_Y / 2, z0 + sz * 1.05);
+      addCyl(poufsGrp, M.fabric, 0.26, 0.29, SEAT_Y, x, SEAT_Y / 2, z0 + sz * 1.05);
       empty(open, `desk_${String(n).padStart(2, '0')}`, x, SEAT_Y, z0 + sz * 1.05, far ? 0 : Math.PI);
-      // laptop on the table, screen facing the seat
       const g = new THREE.Group();
       g.position.set(x, 0.75, z0 + sz * 0.3);
       g.rotation.y = far ? Math.PI : 0;
@@ -250,9 +322,9 @@ function buildPlaceholder() {
       scr.position.set(0, 0.105, 0.0045);
       lid.add(scr);
       g.add(lid);
-      open.add(g);
+      laptopsGrp.add(g);
       lap.push([n, scr, far]);
-      if (i % 3 === 1) addCyl(open, M.mug, 0.04, 0.035, 0.09, x + 0.38, 0.795, z0 + sz * 0.1, 14);
+      if (i % 3 === 1) addCyl(mugsGrp, M.mug, 0.04, 0.035, 0.09, x + 0.38, 0.795, z0 + sz * 0.1, 14);
     }
   }
   open.updateMatrixWorld(true);
@@ -263,65 +335,88 @@ function buildPlaceholder() {
     e.quaternion.copy(q);
   }
 
-  // pendant lamps
+  // architectural brass & matte-black pendant lamps
   PENDANTS.forEach(([x, z], i) => {
     const g = new THREE.Group();
-    g.position.set(x, 2.05, z);
-    addCyl(g, M.black, 0.09, 0.2, 0.2, 0, 0.06, 0, 24);
-    addCyl(g, M.black, 0.008, 0.008, 0.9, 0, 0.6, 0, 6);
-    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.075, 16, 12), lampMat());
-    bulb.position.y = -0.07;
+    g.position.set(x, 2.08, z);
+    addCyl(g, M.black, 0.08, 0.22, 0.18, 0, 0.06, 0, 24);
+    addCyl(g, P.brass, 0.082, 0.082, 0.03, 0, 0.16, 0, 16);
+    addCyl(g, M.black, 0.007, 0.007, 0.85, 0, 0.6, 0, 6);
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.068, 16, 12), lampMat());
+    bulb.position.y = -0.05;
     g.add(bulb);
     open.add(g);
-    empty(open, `lamp_${String(i + 1).padStart(2, '0')}`, x, 1.95, z);
+    empty(open, `lamp_${String(i + 1).padStart(2, '0')}`, x, 1.98, z);
   });
 
-  // lounge: block sofa, 2 armchairs, round oak coffee table, bar with a stool
-  addBox(open, M.sofa, 2.7, 0.42, 0.95, 5.9, 0.21, 0.05);
-  addBox(open, M.sofa, 2.7, 0.52, 0.24, 5.9, 0.68, -0.36);
-  for (const s of [-1, 1]) addBox(open, M.sofa, 0.26, 0.62, 0.95, 5.9 + s * 1.22, 0.31 + 0.1, 0.05);
-  for (let i = 0; i < 3; i++) addBox(open, M.sofa, 0.8, 0.1, 0.66, 5.05 + i * 0.85, 0.47, 0.12);
-  [[5.05, 0], [5.9, 1], [6.75, 2]].forEach(([x], i) => empty(open, `lounge_0${i + 1}`, x, 0.52, 0.12, 0));
-  const chair = (x, yaw, name) => {
-    const g = new THREE.Group();
-    g.position.set(x, 0, 2.1);
-    g.rotation.y = yaw;
-    addBox(g, M.armchair, 0.9, 0.38, 0.9, 0, 0.19, 0);
-    addBox(g, M.armchair, 0.2, 0.55, 0.9, -0.35, 0.55, 0);
-    for (const s of [-1, 1]) addBox(g, M.armchair, 0.9, 0.2, 0.14, 0, 0.5, s * 0.38);
-    open.add(g);
-    empty(open, name, x, 0.42, 2.1, yaw);
+  // lounge: sculpted bouclé sofa, 2 tailored armchairs, travertine & walnut coffee table, espresso bar
+  const rbox = (parent, mat, w, h, d, x, y, z, r = 0.05) => {
+    const m = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 3, Math.min(r, w / 2 - 1e-3, h / 2 - 1e-3, d / 2 - 1e-3)), mat);
+    m.position.set(x, y, z);
+    parent.add(m);
+    return m;
   };
-  chair(4.15, Math.PI / 2, 'lounge_04');
-  chair(7.65, -Math.PI / 2, 'lounge_05');
-  addCyl(open, M.oak, 0.6, 0.6, 0.04, 5.9, 0.38, 2.1, 40);
-  addCyl(open, M.black, 0.04, 0.04, 0.36, 5.9, 0.18, 2.1, 10);
-  addBox(open, M.counter, 3.6, 1.0, 0.6, 6.0, 0.5, -5.6);
-  addBox(open, M.oak, 3.7, 0.05, 0.7, 6.0, 1.025, -5.6);
-  addBox(open, M.black, 0.4, 0.4, 0.3, 4.9, 1.25, -5.7);
-  addCyl(open, M.mug, 0.04, 0.035, 0.09, 5.5, 1.095, -5.5, 14);
-  addCyl(open, M.mug, 0.04, 0.035, 0.09, 5.65, 1.095, -5.45, 14);
-  addCyl(open, M.black, 0.2, 0.2, 0.05, 6.1, 0.66, -4.8, 20);
-  addCyl(open, M.black, 0.03, 0.03, 0.64, 6.1, 0.33, -4.8, 8);
-  empty(open, 'lounge_06', 6.1, 0.68, -4.8, 0);
+  const sofa = new THREE.Group();
+  sofa.name = 'sofa';
+  sofa.position.set(5.30, 0, 0.65);
+  rbox(sofa, P.walnut, 2.74, 0.07, 0.94, 0, 0.14, 0, 0.02);
+  for (const sx of [-1.22, 1.22]) for (const sz of [-0.36, 0.36]) addCyl(sofa, M.black, 0.02, 0.014, 0.12, sx, 0.06, sz, 10);
+  rbox(sofa, M.sofa, 2.70, 0.24, 0.94, 0, 0.29, 0, 0.06);
+  rbox(sofa, M.sofa, 2.70, 0.50, 0.24, 0, 0.64, -0.36, 0.08);
+  for (const s of [-1, 1]) rbox(sofa, M.sofa, 0.25, 0.48, 0.94, s * 1.23, 0.52, 0, 0.08);
+  for (let i = 0; i < 3; i++) rbox(sofa, M.sofa, 0.77, 0.14, 0.68, -0.80 + i * 0.80, 0.46, 0.09, 0.055);
+  open.add(sofa);
+  [[4.50, 0], [5.30, 1], [6.10, 2]].forEach(([x], i) => empty(open, `lounge_0${i + 1}`, x, 0.52, 0.74, 0));
 
-  // trees in white pots
-  const tree = (x, z, s) => {
+  const buildChair = (x, z, yaw, spotName, nodeName) => {
     const g = new THREE.Group();
+    g.name = nodeName;
     g.position.set(x, 0, z);
-    g.scale.setScalar(s);
-    addCyl(g, M.pot, 0.3, 0.22, 0.6, 0, 0.3, 0);
-    addCyl(g, M.trunk, 0.04, 0.05, 0.9, 0, 0.9, 0, 8);
-    [[0, 1.55, 0, 0.5, M.leaf1], [0.3, 1.35, 0.15, 0.36, M.leaf2], [-0.28, 1.4, -0.12, 0.34, M.leaf3], [0.05, 1.95, 0.05, 0.34, M.leaf2]].forEach(([lx, ly, lz, r, m]) => {
-      const l = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 2), m);
-      l.position.set(lx, ly, lz);
-      g.add(l);
-    });
+    g.rotation.y = yaw;
+    rbox(g, P.walnut, 0.84, 0.06, 0.84, 0, 0.14, 0, 0.02);
+    for (const sx of [-0.34, 0.34]) for (const sz of [-0.34, 0.34]) addCyl(g, M.black, 0.018, 0.012, 0.13, sx, 0.065, sz, 10);
+    rbox(g, M.armchair, 0.86, 0.22, 0.86, 0, 0.28, 0, 0.065);
+    rbox(g, M.armchair, 0.86, 0.50, 0.20, 0, 0.60, -0.34, 0.075);
+    for (const s of [-1, 1]) rbox(g, M.armchair, 0.14, 0.34, 0.82, s * 0.37, 0.49, 0, 0.055);
+    open.add(g);
+    empty(open, spotName, x, 0.44, z, yaw);
+  };
+  buildChair(3.95, 2.40, Math.PI / 2 - 0.18, 'lounge_04', 'armchair_1');
+  buildChair(6.85, 2.40, -Math.PI / 2 + 0.18, 'lounge_05', 'armchair_2');
+
+  const coffeeTable = new THREE.Group();
+  coffeeTable.name = 'coffee_table';
+  coffeeTable.position.set(5.30, 0, 2.40);
+  addCyl(coffeeTable, M.counter, 0.64, 0.64, 0.045, 0, 0.365, 0, 40);
+  addCyl(coffeeTable, P.walnut, 0.22, 0.26, 0.34, 0, 0.17, 0, 24);
+  open.add(coffeeTable);
+
+  const coffeeBar = new THREE.Group();
+  coffeeBar.name = 'coffee_bar';
+  rbox(coffeeBar, P.walnut, 2.2, 0.96, 0.60, 4.75, 0.48, -5.56, 0.015);
+  rbox(coffeeBar, M.counter, 2.28, 0.05, 0.68, 4.75, 0.99, -5.56, 0.014);
+  rbox(coffeeBar, P.steel, 0.38, 0.36, 0.30, 4.35, 1.20, -5.60, 0.02);
+  addCyl(coffeeBar, M.black, 0.02, 0.02, 0.12, 4.48, 1.15, -5.45, 8);
+  addCyl(coffeeBar, M.mug, 0.036, 0.032, 0.08, 5.10, 1.06, -5.48, 14);
+  addCyl(coffeeBar, P.ceramicClay, 0.036, 0.032, 0.08, 5.24, 1.06, -5.44, 14);
+  // Bar stool
+  addCyl(coffeeBar, P.leather, 0.19, 0.19, 0.055, 5.10, 0.67, -4.78, 22);
+  addCyl(coffeeBar, M.black, 0.024, 0.024, 0.64, 5.10, 0.33, -4.78, 10);
+  addCyl(coffeeBar, M.black, 0.22, 0.22, 0.02, 5.10, 0.01, -4.78, 20);
+  open.add(coffeeBar);
+  empty(open, 'lounge_06', 5.10, 0.70, -4.78, 0);
+
+  // sculpted botanical trees (named tree_1..3 to match office.glb contract)
+  const mkTree = (name, x, z, s, kind, seed) => {
+    const g = new THREE.Group();
+    g.name = name;
+    g.position.set(x, 0, z);
+    buildBotanicalPlant(g, { x: 0, z: 0, scale: s, seed, kind, potStyle: name === 'tree_1' ? 'ceramicCream' : 'ceramicClay', shadow: false });
     open.add(g);
   };
-  tree(-7.2, 5.2, 1.25);
-  tree(7.6, -3.4, 1.0);
-  tree(7.5, 5.0, 1.2);
+  mkTree('tree_1', 7.35, 4.75, 1.35, 'ficus', 91);
+  mkTree('tree_2', -7.25, 5.15, 1.30, 'olive', 92);
+  mkTree('tree_3', 7.55, -3.35, 1.10, 'ficus', 93);
 
   // ---------------- floor_closed ----------------
   const closed = new THREE.Group();
