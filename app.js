@@ -1,220 +1,263 @@
-// Glue: polls /api/state (CONTRACT §4), keeps the view (floor, selection), feeds the scene and the UI.
-// With #<topic> in the link it reads the user's bots from their channel instead (feed.js, lib/feedbase.js): no server.
-// Without either (static preview) it runs on web/data/demo-state.json with a local simulation.
-import { initScene, renderScene, zoom, focusBot } from './scene/scene.js';
+// Application Orchestrator for Grok Bot Courtyard & Glass Conservatory Atelier.
+// 100% protocol compatible with #<topic> live relay/ntfy feeds (feed.js), /api/state local polling,
+// ?mode=wallpaper (&cycle=<sec>, &mood=morning|day|golden|night), and rich local Chinese 9-bot demo simulation.
+import { initScene, renderScene, focusWing, focusBot, zoom, rotateStep, resetView, setMood, getMoodState } from './scene/scene.js';
+import { initUI, renderUI, updateMoodLabel } from './ui/ui.js';
 import { initSound, sfx } from './audio/sound.js';
 
-const POLL_MS = 1000;
-const view = { currentFloor: null, selectedBot: null };
-let state = null;
-let ui = { initUI() {}, renderUI() {} };
-let demoTimer = null;
-
-// Wallpaper mode (?mode=wallpaper, for Lively): office full screen + one status line, no interaction except hover.
-//   &floor=<id>   pin the floor (default: the floor with the most bots)
-//   &cycle=<sec>  go to the next floor every <sec> seconds through the normal elevator switch
 const params = new URLSearchParams(location.search);
 const WALLPAPER = params.get('mode') === 'wallpaper';
-if (WALLPAPER) document.documentElement.classList.add('wallpaper');
+const view = {
+  activeWing: 'all',
+  activeFloorId: null,
+  selectedBot: null,
+  zen: false,
+  wallpaper: WALLPAPER,
+};
 
-try {
-  ui = await import(WALLPAPER ? './wallpaper.js' : './ui/ui.js');
-} catch (err) {
-  console.warn('[app] UI module not available yet:', err.message);
-}
+let state = null;
+let demoTimer = null;
+let lastStatuses = null;
 
 initScene(document.getElementById('scene'), {
-  onSelectBot: (id) => select(id),
+  onSelectBot: (id) => selectBot(id),
   onHoverBot: (id) => sfx.hover(id),
 });
 
-ui.initUI({
-  onSelectBot: (id) => select(id),
-  onSelectFloor: (id) => setFloor(id),
-  onZoom: (dir) => { zoom(dir); sfx.zoom(dir); },
-  onOpenChat: (id, url) => { if (url) location.href = url; },
+initUI({
+  onSelectBot: (id) => selectBot(id),
+  onSelectWing: (wingKey, floorId) => selectWing(wingKey, floorId),
+  onMood: (mode) => setMood(mode),
+  onToggleZen: (on) => {
+    view.zen = !!on;
+    if (view.zen) {
+      view.selectedBot = null;
+      view.activeWing = 'all';
+      view.activeFloorId = null;
+    }
+    render();
+    focusWing(view.activeWing);
+  },
+  onCamera: (cmd) => {
+    if (cmd === 'in') { zoom('in'); sfx.zoom('in'); }
+    else if (cmd === 'out') { zoom('out'); sfx.zoom('out'); }
+    else if (cmd === 'rotL') rotateStep(-0.26);
+    else if (cmd === 'rotR') rotateStep(0.26);
+    else if (cmd === 'reset') {
+      view.activeWing = 'all';
+      view.activeFloorId = null;
+      view.selectedBot = null;
+      resetView();
+      render();
+    }
+  },
 });
 
-// music and sound effects (not on the wallpaper): the speaker button sits in the top bar's right group
-if (!WALLPAPER) initSound({ slot: document.querySelector('#topbar .bhq-right') });
-
-addEventListener('keydown', (e) => { if (e.key === 'Escape') select(null); });
-
-function select(id) {
-  const before = view.selectedBot;
-  view.selectedBot = id && state?.bots[id] ? id : null;
-  if (view.selectedBot !== before) sfx.select(!!view.selectedBot);
-  if (view.selectedBot) {
-    const bot = state.bots[view.selectedBot];
-    if (bot.floor !== view.currentFloor) setFloor(bot.floor, true);
-    render();
-    requestAnimationFrame(() => focusBot(view.selectedBot));
-  } else {
-    render();
-  }
+if (!WALLPAPER) {
+  initSound({ slot: document.getElementById('sound-slot') });
 }
 
-function setFloor(id, keepSelection = false) {
-  if (!state?.floors.some((f) => f.id === id)) return;
-  if (id !== view.currentFloor) {                        // the elevator's chime rings higher on higher floors
-    const order = [...state.floors].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)).findIndex((f) => f.id === id);
-    sfx.floor(order);
+// Optional URL mood override (?mood=morning|day|golden|night)
+const initMood = params.get('mood');
+if (initMood) updateMoodLabel(setMood(initMood));
+else updateMoodLabel(getMoodState());
+
+addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    if (view.selectedBot) selectBot(null);
+    else if (view.zen) { view.zen = false; render(); focusWing(view.activeWing); }
   }
-  view.currentFloor = id;
-  if (!keepSelection) view.selectedBot = null;
-  if (!WALLPAPER) { try { localStorage.setItem('bothq.floor', id); } catch {} }
-  zoom('reset');
+});
+
+// Optional wallpaper wing cycling (?mode=wallpaper&cycle=18)
+const cycleSec = WALLPAPER ? Number(params.get('cycle')) : 0;
+if (cycleSec >= 6) {
+  const order = ['all', 'media', 'library', 'ops'];
+  let ptr = 0;
+  setInterval(() => {
+    if (document.hidden) return;
+    ptr = (ptr + 1) % order.length;
+    selectWing(order[ptr], null);
+  }, cycleSec * 1000);
+}
+
+function selectWing(wingKey, floorId) {
+  view.activeWing = wingKey || 'all';
+  view.activeFloorId = floorId || null;
+  view.selectedBot = null;
+  focusWing(view.activeWing);
+  sfx.floor(['all', 'media', 'library', 'ops'].indexOf(view.activeWing));
   render();
 }
 
-function pickDefaultFloor() {
-  const fullest = () => [...state.floors].sort((a, b) => b.bots.length - a.bots.length)[0]?.id ?? null;
-  if (WALLPAPER) {
-    const pinned = params.get('floor');
-    return pinned && state.floors.some((f) => f.id === pinned) ? pinned : fullest();
-  }
-  let saved = null;
-  try { saved = localStorage.getItem('bothq.floor'); } catch {}
-  if (saved && state.floors.some((f) => f.id === saved)) return saved;
-  return fullest();
-}
-
-// &cycle=<sec>: rotate through the floors (by `order`) with the usual elevator ride; paused while the page is hidden.
-const cycleSec = WALLPAPER ? Number(params.get('cycle')) : 0;
-if (cycleSec >= 5) {
-  setInterval(() => {
-    if (document.hidden || !state || state.floors.length < 2) return;
-    const floors = [...state.floors].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
-    const i = floors.findIndex((f) => f.id === view.currentFloor);
-    setFloor(floors[(i + 1) % floors.length].id);
-  }, cycleSec * 1000);
+function selectBot(id) {
+  const next = id && state?.bots?.[id] ? id : null;
+  if (next !== view.selectedBot) sfx.select(!!next);
+  view.selectedBot = next;
+  render();
+  if (next) requestAnimationFrame(() => focusBot(next));
 }
 
 function render() {
   if (!state) return;
-  if (!view.currentFloor || !state.floors.some((f) => f.id === view.currentFloor)) view.currentFloor = pickDefaultFloor();
-  if (view.selectedBot && !state.bots[view.selectedBot]) view.selectedBot = null;
+  if (view.selectedBot && !state.bots?.[view.selectedBot]) view.selectedBot = null;
   renderScene(state, view);
-  ui.renderUI(state, view);
-  if (!WALLPAPER) soundStatusChanges();
+  renderUI(state, view);
+  if (!WALLPAPER) checkStatusChimes();
 }
 
-// A bot that just started waiting for you, failed or finished gets a short sound (one per batch, the most urgent).
-// The first state is the baseline, so opening the page or replaying the channel's history stays quiet.
-let lastStatus = null;
-function soundStatusChanges() {
+function checkStatusChimes() {
   const now = {};
-  for (const [id, b] of Object.entries(state.bots)) now[id] = b.effective_status;
-  if (lastStatus) {
-    const fresh = new Set();
-    for (const [id, s] of Object.entries(now)) if (lastStatus[id] && lastStatus[id] !== s) fresh.add(s);
-    const kind = ['waiting_user', 'error', 'done'].find((k) => fresh.has(k));
-    if (kind) sfx.status(kind);
+  for (const [id, b] of Object.entries(state.bots || {})) now[id] = b.effective_status || b.status;
+  if (lastStatuses) {
+    for (const [id, s] of Object.entries(now)) {
+      if (lastStatuses[id] && lastStatuses[id] !== s && ['waiting_user', 'error', 'done'].includes(s)) {
+        sfx.status(s);
+        break;
+      }
+    }
   }
-  lastStatus = now;
+  lastStatuses = now;
 }
 
-// ---------- live polling ----------
+// =========================================================================
+// Live Channel (#<topic>), Local Server (/api/state), or Rich Chinese Demo
+// =========================================================================
 
-async function poll() {
+const { feedFromLink } = await import('./lib/feedbase.js');
+if (feedFromLink(location)) {
+  const { feedFromHash, connectFeed } = await import('./feed.js');
+  connectFeed(feedFromHash(location.hash, location.search), (data) => {
+    state = data;
+    render();
+  });
+  addEventListener('hashchange', () => location.reload());
+} else {
+  pollServerOrDemo();
+}
+
+async function pollServerOrDemo() {
   try {
     const since = state && !state.demoLocal ? `?since=${state.version}` : '';
-    const res = await fetch(`api/state${since}`, { cache: 'no-store', credentials: 'same-origin' });   // relative: works under a sub-path too
-    if (res.status === 401) { location.href = 'login'; return; }
+    const res = await fetch(`api/state${since}`, { cache: 'no-store', credentials: 'same-origin' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     if (demoTimer) { clearInterval(demoTimer); demoTimer = null; }
     if (!data.unchanged) { state = data; render(); }
+    setTimeout(pollServerOrDemo, 1500);
   } catch {
     if (!state) await startLocalDemo();
-    if (state?.demoLocal) return;          // static preview: no server, stop polling
   }
-  setTimeout(poll, POLL_MS);
 }
 
-// ---------- the user's own bots: #<topic> ----------
+const DEMO_STEPS = {
+  media: {
+    working: [
+      '正在润色英文社媒图文与技术亮点段落',
+      '正在微调水粉插画配图色调与留白节奏',
+      '汇总本周三账号互动率并生成对比图表',
+      '正在起草下周行业趋势长文提纲',
+    ],
+    waiting_user: [
+      '两版柔和插画封面已就绪，等你选定一版',
+      '本周推文排期草稿已完成，待你确认发布',
+    ],
+    done: [
+      '已完成英文推文图文交付并归档',
+      '早间社媒灵感卡片已整理完毕',
+    ],
+    idle: [
+      '已完成发文草稿，在庭院锦鲤池边小憩',
+      '在木屋廊下品茶，等待下一条选题',
+    ],
+  },
+  library: {
+    working: [
+      '交叉核对欧洲糖果厂商公开配料与产能信息',
+      '整理东南亚功能软糖新品配料趋势表',
+      '深挖目标进口商采购习惯与合规认证要求',
+    ],
+    waiting_user: [
+      '新增 5 家重点目标客户名单，待你确认优先级',
+      '欧洲客户背调简报初稿就绪，请审阅方向',
+    ],
+    done: [
+      '已完成 3 家目标进口商背景调查简报',
+      '竞品官网与展商目录抓取已归档',
+    ],
+    idle: [
+      '在胡桃木书房阅读角小憩片刻',
+      '等待下一批重点客户背调名单',
+    ],
+  },
+  ops: {
+    working: [
+      '统筹审阅发文与调研进度，排定下周节奏',
+      '收集全队上午已完成节点与核心运营指标',
+      '整理今日客户线索跟进清单与例行提醒',
+    ],
+    waiting_user: [
+      '下周全队重点排期草案已备好，等你拍板',
+      '今日运营日报已汇总完毕，请确认分发',
+    ],
+    done: [
+      '午间全队进度汇总已生成并同步',
+      '已整理好今日例行任务与提醒节点',
+    ],
+    idle: [
+      '在玻璃花房手冲茶台煮茶小憩',
+      '等待下一项新任务指派',
+    ],
+  },
+};
 
-const { feedFromLink } = await import('./lib/feedbase.js');
-if (feedFromLink(location)) {                              // #<topic>, #<topic>@<host>, ?feed=<host>#<topic>
-  const { feedFromHash, connectFeed } = await import('./feed.js');
-  connectFeed(feedFromHash(location.hash, location.search), (data) => { state = data; render(); });
-  addEventListener('hashchange', () => location.reload());   // another channel: start over
-} else {
-  poll();
+function wingKeyForBot(bot) {
+  const f = String(bot.floor || '');
+  if (f.includes('调研')) return 'library';
+  if (f.includes('运营')) return 'ops';
+  return 'media';
 }
-
-// ---------- static preview: local simulation ----------
 
 async function startLocalDemo() {
   const res = await fetch('./data/demo-state.json', { cache: 'no-store' });
   state = await res.json();
   state.demoLocal = true;
   render();
-  demoTimer = setInterval(simulate, 1600);
+  // Calm, natural demo status simulation every 5.5s
+  demoTimer = setInterval(stepDemo, 5500);
 }
 
-const STEPS = {
-  working: ['scanning X, 7 searches', 'reading 40 fresh posts', 'drafting a thread', 'checking the numbers', 'compiling the report', 'drawing the cover', 'cross-checking sources'],
-  waiting_user: ['waiting for your answer: publish?', 'need a budget OK', 'which option should we pick?'],
-  error: ['X rate limit 429, retry in 15 min', "couldn't open the report file"],
-  done: ['done: report sent', 'draft ready', 'task closed'],
-  idle: ['waiting for a new task'],
-};
-const TASKS = ['Thread about AI agents for Monday', 'Covers for the post series', 'Weekly reach report',
-  'Competitor post breakdown', 'Summary across all floors', 'Plan for the week'];
-const NEXT = {
-  working: [['working', 5], ['done', 3], ['waiting_user', 1], ['error', 0.5]],
-  done: [['idle', 3], ['working', 2]],
-  idle: [['working', 3], ['idle', 2]],
-  waiting_user: [['working', 2], ['waiting_user', 2]],
-  error: [['working', 2], ['error', 1]],
-  stuck: [['working', 2], ['stuck', 2]],
-};
+function stepDemo() {
+  const list = Object.values(state.bots || {});
+  if (!list.length) return;
+  const bot = list[Math.floor(Math.random() * list.length)];
+  const cur = bot.effective_status || bot.status;
+  const r = Math.random();
+  let next = cur;
+  if (cur === 'working') next = r < 0.55 ? 'working' : r < 0.78 ? 'done' : r < 0.91 ? 'idle' : 'waiting_user';
+  else if (cur === 'done') next = r < 0.68 ? 'idle' : 'working';
+  else if (cur === 'waiting_user') next = r < 0.45 ? 'working' : 'waiting_user';
+  else next = r < 0.46 ? 'working' : 'idle';
 
-function simulate() {
-  const bots = Object.values(state.bots);
-  const bot = bots[Math.floor(Math.random() * bots.length)];
-  const cur = bot.effective_status;
-  const next = weighted(NEXT[cur] || NEXT.idle);
-  const step = pickOne(STEPS[next] || STEPS.working);
+  const wingSteps = DEMO_STEPS[wingKeyForBot(bot)] || DEMO_STEPS.media;
+  const pool = wingSteps[next] || wingSteps.working;
+  const candidates = pool.filter((s) => s !== bot.step);
+  const step = (candidates.length ? candidates : pool)[Math.floor(Math.random() * (candidates.length || pool.length))];
+  if (next === cur && step === bot.step) return;
+
   const now = new Date().toISOString();
-  if (next !== cur) bot.since = now;
   bot.status = next;
   bot.effective_status = next;
   bot.step = step;
   bot.last_event = now;
-  if (next === 'idle') bot.task = null;
-  else if (!bot.task || /^tsk-/.test(bot.task)) bot.task = pickOne(TASKS);
-  const today = (bot.today ||= { working_min: 0, events: 0, tasks_done: 0 });
+  const today = (bot.today ||= { working_min: 30, events: 1, tasks_done: 0 });
   today.events++;
   if (next === 'done') today.tasks_done++;
-  (today.hourly ||= new Array(24).fill(0))[new Date().getHours()]++;
-  bot.history.unshift({ t: now, status: next, step });
-  bot.history.length = Math.min(bot.history.length, 20);
-  state.feed.unshift({ t: now, bot: bot.id, name: bot.name, status: next, step });
-  state.feed.length = Math.min(state.feed.length, 100);
-  recount();
+  (bot.history ||= []).unshift({ t: now, status: next, step });
+  bot.history.length = Math.min(bot.history.length, 12);
+  (state.feed ||= []).unshift({ t: now, bot: bot.id, name: bot.name, status: next, step });
+  state.feed.length = Math.min(state.feed.length, 30);
   state.now = now;
-  state.version++;
+  state.version = (state.version || 1) + 1;
   render();
 }
-
-function recount() {
-  const zero = () => ({ working: 0, idle: 0, waiting_user: 0, error: 0, stuck: 0, done: 0 });
-  state.summary = { ...zero(), total: 0 };
-  for (const f of state.floors) f.counts = zero();
-  for (const b of Object.values(state.bots)) {
-    state.summary[b.effective_status]++;
-    state.summary.total++;
-    const f = state.floors.find((x) => x.id === b.floor);
-    if (f) f.counts[b.effective_status]++;
-  }
-}
-
-function weighted(list) {
-  let r = Math.random() * list.reduce((s, [, w]) => s + w, 0);
-  for (const [v, w] of list) if ((r -= w) <= 0) return v;
-  return list[0][0];
-}
-
-function pickOne(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
